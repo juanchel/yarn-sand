@@ -9,6 +9,22 @@ export const FONT = '"Fredoka", "Baloo 2", system-ui, sans-serif';
 const ease = (k) => 1 - Math.pow(1 - k, 3);
 const lerp = (a, b, k) => a + (b - a) * k;
 const CREAM = [236, 214, 170];
+const backOut = (k) => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+
+/** A four-pointed twinkle. */
+function star(ctx, x, y, r, rot, fill) {
+  if (r <= 0.2) return;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU, d = i % 2 ? r * 0.32 : r;
+    ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
 
 // Peel the picture from the outside in. Each layer = pixels visible from some edge.
 function peel(cells, N, K) {
@@ -361,6 +377,9 @@ export class SpoolGame {
     this.shakeBoard = 0;
     this.capFlash = 0;
     this.state = 'play';
+    this.collected = 0; // yarn delivered to the progress bar by finished spools
+    this.barShown = 0;
+    this.barSegs = [];
     this.buildSupply(diff);
     this.cv = new Canvas(stage, () => this.layout());
     this.layout();
@@ -431,7 +450,7 @@ export class SpoolGame {
     const slotW = Math.min(62, (W - 32) / this.slotCount - 10);
     const R = Math.min(27, ((W - 20) / COLS) * 0.32);
     const below = out + 20 + slotW + 24 + R * 6.4 + 8;
-    const top = out + 20;
+    const top = out + 44; // room above the rail for the yarn progress bar
     const P = Math.max(120, Math.min(W - 2 * out - 8, H - top - below));
     Object.assign(this, { g, rr, P, R, c: P / this.N });
     this.px = (W - P) / 2;
@@ -445,8 +464,10 @@ export class SpoolGame {
       x: (W - totalW) / 2 + i * (slotW + 10), y: sy, w: slotW, h: slotW,
     }));
     const colW = Math.min(78, (W - 16) / COLS);
+    this.colW = colW;
     this.colX = Array.from({ length: COLS }, (_, c) => W / 2 + (c - (COLS - 1) / 2) * colW);
     this.supY = sy + slotW + 24 + R;
+    this.bar = { x: W * 0.14, y: 20, w: W * 0.66, h: 16 };
     this.buildKnit();
   }
 
@@ -617,9 +638,23 @@ export class SpoolGame {
 
   // ---- Simulation ----
 
+  /**
+   * Endgame fast-forward: once the outcome is basically settled, everything runs faster.
+   * Naive on purpose: little picture left, or every spool already out of the box.
+   */
+  endgame() {
+    if (this.state !== 'play') return false;
+    if (this.remaining <= this.total * 0.12) return true;
+    return this.cols.every((c) => !c.length);
+  }
+
   loop(now) {
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    // ease the speed in and out rather than jumping
+    this.warp = this.warp ?? 1;
+    this.warp += ((this.endgame() ? 2.4 : 1) - this.warp) * Math.min(1, real * 2.5);
+    const dt = real * this.warp;
     this.time += dt;
     if (this.state === 'play') this.update(dt);
     this.draw(dt);
@@ -627,8 +662,7 @@ export class SpoolGame {
   }
 
   update(dt) {
-    // Speed up the last stretch so the final few stitches don't drag.
-    const speed = (this.lap / this.lapTime) * (this.remaining < this.total * 0.08 ? 1.7 : 1);
+    const speed = this.lap / this.lapTime; // the endgame fast-forward is applied to dt in loop()
     const last = 4 * this.N;
     let ahead = Infinity; // tail of the rider in front: never ride into it
     for (const r of [...this.riders]) {
@@ -658,13 +692,33 @@ export class SpoolGame {
       this.fx.push({ k: 'shot', from: at, r, n, s, x: tx, y: ty, i, v: s.color, col: this.pal[s.color], t: 0, life: 0.34,
         hit: false, sag: (this.rng() - 0.5) * 18 });
       if (s.ammo === 0) {
-        this.fx.push({ k: 'done', x: at.x, y: at.y, a: at.a, col: this.pal[s.color], t: 0, life: 0.55 });
+        this.spawnDone(at, s, this.onTrack() - 1);
         if (s.link) s.link.link = null;
         vibrate(12);
       }
     });
     r.spools = r.spools.filter((s) => s.ammo > 0);
     if (this.remaining === 0 && this.state === 'play') this.win();
+  }
+
+  // A full spool: pop, shockwave and sparkles, a "+N" for what it collected, then it
+  // spins up and flies home into the rail meter, leaving a trail of yarn colour behind.
+  spawnDone(at, s, slot) {
+    const rnd = this.rng;
+    const sparks = Array.from({ length: 12 }, (_, n) => ({
+      a: (n / 12) * TAU + rnd() * 0.4, v: 70 + rnd() * 120, size: 3 + rnd() * 4, tw: rnd() * TAU,
+    }));
+    const curls = Array.from({ length: 7 }, () => ({
+      a: rnd() * TAU, v: 60 + rnd() * 110, rot: rnd() * TAU, vr: (rnd() - 0.5) * 16,
+    }));
+    this.fx.push({ k: 'done', x: at.x, y: at.y, a: at.a, col: this.pal[s.color], n: s.max, slot,
+      sparks, curls, trail: [], t: 0, life: 1.3 });
+  }
+
+  meterPos(n) {
+    const gap = 16;
+    const x0 = this.cv.W / 2 - ((this.trackMax - 1) * gap) / 2;
+    return { x: x0 + clamp(n, 0, this.trackMax - 1) * gap, y: this.slotRects[0].y - 11 };
   }
 
   win() {
@@ -724,6 +778,7 @@ export class SpoolGame {
     }
 
     this.drawRail();
+    this.drawBar(dt);
 
     // knitted picture in a wooden frame
     ctx.fillStyle = '#6b4325';
@@ -748,25 +803,111 @@ export class SpoolGame {
     for (const f of this.fx) if (f.k === 'shot') this.drawShot(f);
     for (const f of this.fx) if (f.k === 'pop') this.drawPop(f);
 
-    // riders
-    for (const r of this.riders) {
-      const poses = r.spools.map((_, n) => this.pose(Math.max(0, r.s - n * this.gap())));
-      const pts = r.spools.map((s, n) => this.flyPos(s, poses[n].x, poses[n].y, dt));
-      if (pts.length === 2) strand(ctx, pts[0], pts[1], CREAM, 3, 8);
-      r.spools.forEach((s, n) => {
-        s.kick = Math.max(0, s.kick - dt * 5);
-        s.spin += s.kick * dt * 10;
-        drawSpool(ctx, pts[n].x, pts[n].y, rr, this.pal[s.color], null, {
-          rot: (poses[n].a + Math.PI / 2) * pts[n].e, fill: 1 - s.ammo / s.max, spin: s.spin, scale: pts[n].sc * (1 + s.kick * 0.08),
-        });
-      });
-    }
-    for (const f of this.fx) if (f.k === 'done') this.drawDone(f);
-
+    // riders on the rail; ones still hopping up from the tray are drawn over it, later
+    const hopping = this.riders.filter((r) => r.spools.some((s) => s.fly));
+    for (const r of this.riders) if (!hopping.includes(r)) this.drawRider(r, dt);
     this.drawSlots(dt);
     this.drawSupply(dt);
+    for (const r of hopping) this.drawRider(r, dt);
     this.drawMeter(dt);
+    for (const f of this.fx) if (f.k === 'done') this.drawDone(f, dt);
     for (const f of this.fx) if (f.k === 'confetti') this.drawConfetti(f, dt);
+    ctx.restore();
+  }
+
+  drawRider(r, dt) {
+    const { ctx } = this.cv;
+    const poses = r.spools.map((_, n) => this.pose(Math.max(0, r.s - n * this.gap())));
+    const pts = r.spools.map((s, n) => this.flyPos(s, poses[n].x, poses[n].y, dt));
+    if (pts.length === 2) strand(ctx, pts[0], pts[1], CREAM, 3, 8);
+    r.spools.forEach((s, n) => {
+      s.kick = Math.max(0, s.kick - dt * 5);
+      s.spin += s.kick * dt * 10;
+      drawSpool(ctx, pts[n].x, pts[n].y, this.rr, this.pal[s.color], null, {
+        rot: (poses[n].a + Math.PI / 2) * pts[n].e, fill: 1 - s.ammo / s.max, spin: s.spin, scale: pts[n].sc * (1 + s.kick * 0.08),
+      });
+    });
+  }
+
+  /** Where the next finished spool unloads: the end of the yarn already in the bar. */
+  barTip() {
+    const b = this.bar;
+    return { x: b.x + 4 + (b.w - 8) * clamp(this.barShown, 0, 1), y: b.y };
+  }
+
+  // Progress: a glass tube that fills with stripes of each finished spool's yarn,
+  // ending in a ball of yarn that is the goal.
+  drawBar(dt) {
+    const { ctx } = this.cv;
+    const b = this.bar, r = b.h / 2;
+    const target = this.collected / this.total;
+    this.barShown += (target - this.barShown) * Math.min(1, dt * 6);
+    ctx.save();
+    // tube
+    ctx.fillStyle = 'rgba(15,5,3,0.45)';
+    roundRect(ctx, b.x, b.y - r + 3, b.w, b.h, r); ctx.fill();
+    ctx.fillStyle = '#2a1512';
+    roundRect(ctx, b.x, b.y - r, b.w, b.h, r); ctx.fill();
+    // yarn inside, one stripe per finished spool
+    ctx.save();
+    roundRect(ctx, b.x + 3, b.y - r + 3, b.w - 6, b.h - 6, r - 3); ctx.clip();
+    const inner = b.w - 6, end = b.x + 3 + inner * clamp(this.barShown, 0, 1);
+    let x = b.x + 3;
+    for (const sg of this.barSegs) {
+      const w = (inner * sg.n) / this.total;
+      const g = ctx.createLinearGradient(0, b.y - r, 0, b.y + r);
+      g.addColorStop(0, rgb(shade(sg.col, 1.3))); g.addColorStop(0.5, rgb(sg.col)); g.addColorStop(1, rgb(shade(sg.col, 0.6)));
+      ctx.fillStyle = g;
+      ctx.fillRect(x, b.y - r, Math.max(0, Math.min(w, end - x)) + 0.5, b.h);
+      x += w;
+      if (x >= end) break;
+    }
+    // wrapped-yarn texture over the fill
+    ctx.beginPath(); ctx.rect(b.x, b.y - r, end - b.x, b.h); ctx.clip();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 1.2;
+    for (let sx = b.x - b.h; sx < end; sx += 4) {
+      ctx.beginPath(); ctx.moveTo(sx, b.y + r); ctx.lineTo(sx + b.h * 0.6, b.y - r); ctx.stroke();
+    }
+    ctx.restore();
+    // glass shine and wooden rim
+    ctx.fillStyle = 'rgba(255,255,255,0.13)';
+    roundRect(ctx, b.x + 5, b.y - r + 3, b.w - 10, r * 0.55, r * 0.3); ctx.fill();
+    ctx.strokeStyle = '#c98d55';
+    ctx.lineWidth = 2.5;
+    roundRect(ctx, b.x, b.y - r, b.w, b.h, r); ctx.stroke();
+    // fast-forward badge while the endgame speed-up is on
+    const ff = clamp(((this.warp ?? 1) - 1) / 1.2, 0, 1);
+    if (ff > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = ff;
+      ctx.translate(b.x - 22, b.y);
+      ctx.fillStyle = '#ffd36e';
+      const pulse = 1 + 0.12 * Math.sin(this.time * 10);
+      ctx.scale(pulse, pulse);
+      for (const ox of [-7, 1]) {
+        ctx.beginPath(); ctx.moveTo(ox, -6); ctx.lineTo(ox + 8, 0); ctx.lineTo(ox, 6); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+    // the goal: a ball of yarn that glows as the bar fills
+    const bx = b.x + b.w + 16, rad = r + 4;
+    const glow = clamp(this.barShown, 0, 1);
+    if (glow > 0.02) {
+      const gg = ctx.createRadialGradient(bx, b.y, rad * 0.5, bx, b.y, rad * 2.2);
+      gg.addColorStop(0, `rgba(255,220,150,${0.5 * glow})`); gg.addColorStop(1, 'rgba(255,220,150,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.arc(bx, b.y, rad * 2.2, 0, TAU); ctx.fill();
+    }
+    const bg = ctx.createRadialGradient(bx - rad * 0.35, b.y - rad * 0.4, 1, bx, b.y, rad);
+    bg.addColorStop(0, '#ffe7a6'); bg.addColorStop(1, '#d08a2c');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(bx, b.y, rad, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(120,60,10,0.6)';
+    ctx.lineWidth = 1.2;
+    for (const [a0, a1, k] of [[-2.4, 0.3, 0.75], [-0.6, 2.2, 0.55], [1.2, 3.8, 0.85]]) {
+      ctx.beginPath(); ctx.arc(bx, b.y, rad * k, a0, a1); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -835,20 +976,117 @@ export class SpoolGame {
     ctx.restore();
   }
 
-  drawDone(f) {
+  drawDone(f, dt) {
     const { ctx } = this.cv;
-    const k = f.t / f.life;
-    drawSpool(ctx, f.x, f.y - ease(k) * 30, this.rr, f.col, null, {
-      rot: (f.a + Math.PI / 2) * (1 - k) + k * 2.5, fill: 1, alpha: 1 - k, scale: 1 - k * 0.4,
-    });
+    const { rr } = this;
+    const T = f.t, col = f.col, lite = shade(col, 1.5);
+    const POP = 0.22, FLY = 0.62;
+
+    // flash + double shockwave
     ctx.save();
-    ctx.globalAlpha = 1 - k;
-    ctx.fillStyle = '#ffe9a8';
-    for (let n = 0; n < 6; n++) {
-      const a = (n / 6) * TAU + k, d = 10 + ease(k) * 26;
-      ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d - ease(k) * 18, 2.4 * (1 - k) + 0.6, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    if (T < 0.32) {
+      const q = T / 0.32, rad = rr * (1.2 + 3.2 * ease(q));
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, rad);
+      g.addColorStop(0, `rgba(255,250,230,${0.9 * (1 - q)})`);
+      g.addColorStop(0.4, rgb(lite, 0.6 * (1 - q)));
+      g.addColorStop(1, rgb(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(f.x, f.y, rad, 0, TAU); ctx.fill();
     }
     ctx.restore();
+    for (const [delay, c, w] of [[0, lite, 7], [0.09, [255, 240, 205], 4]]) {
+      const q = (T - delay) / 0.5;
+      if (q <= 0 || q >= 1) continue;
+      ctx.strokeStyle = rgb(c, 1 - q);
+      ctx.lineWidth = w * (1 - q) + 0.5;
+      ctx.beginPath(); ctx.arc(f.x, f.y, rr * (0.9 + 4.2 * ease(q)), 0, TAU); ctx.stroke();
+    }
+
+    // yarn curls and twinkling star sparkles burst out
+    const b = clamp(T / 0.9, 0, 1);
+    if (b < 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const c of f.curls) {
+        const d = c.v * ease(b) * 0.9;
+        const x = f.x + Math.cos(c.a) * d, y = f.y + Math.sin(c.a) * d + 60 * b * b;
+        ctx.save();
+        ctx.globalAlpha = 1 - b;
+        ctx.translate(x, y); ctx.rotate(c.rot + c.vr * T);
+        ctx.strokeStyle = rgb(col); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.bezierCurveTo(-2, -6, 2, 6, 6, 0); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      for (const sp of f.sparks) {
+        const d = sp.v * ease(b);
+        const x = f.x + Math.cos(sp.a) * d, y = f.y + Math.sin(sp.a) * d + 30 * b * b;
+        const tw = 0.6 + 0.4 * Math.sin(sp.tw + T * 30);
+        star(ctx, x, y, sp.size * (1 - b * 0.7) * tw, T * 3 + sp.tw, `rgba(255,240,190,${(1 - b) * tw})`);
+      }
+      ctx.restore();
+    }
+
+    // "+N": how much yarn this spool collected
+    const tq = clamp(T / 1.1, 0, 1);
+    if (tq < 1) {
+      const pop = T < 0.25 ? backOut(T / 0.25) : 1;
+      ctx.save();
+      ctx.globalAlpha = tq > 0.7 ? 1 - (tq - 0.7) / 0.3 : 1;
+      // rise above the spool, but never off the top of the board
+      ctx.translate(clamp(f.x, rr * 1.8, this.cv.W - rr * 1.8), Math.max(rr * 0.75 + 6, f.y - rr * 1.3 - ease(tq) * 34));
+      ctx.scale(pop, pop);
+      ctx.font = `700 ${Math.round(rr * 1.15)}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 5; ctx.strokeStyle = rgb(shade(col, 0.35));
+      ctx.strokeText(`+${f.n}`, 0, 0);
+      ctx.fillStyle = '#fffaf0';
+      ctx.fillText(`+${f.n}`, 0, 0);
+      ctx.restore();
+    }
+
+    // the spool itself: pop and stand up, then spin home to the rail meter
+    const home = this.barTip();
+    let x = f.x, y = f.y, rot, sc, alpha = 1;
+    if (T < POP) {
+      const q = T / POP;
+      rot = lerp(f.a + Math.PI / 2, 0, ease(q));
+      sc = 1 + 0.45 * Math.sin(Math.PI * Math.min(1, q * 1.4));
+    } else {
+      const u = clamp((T - POP) / FLY, 0, 1);
+      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const cx = (f.x + home.x) / 2 + (f.x < home.x ? -60 : 60), cy = Math.max(home.y + 24, Math.min(f.y, home.y) - 50);
+      x = (1 - e) * (1 - e) * f.x + 2 * (1 - e) * e * cx + e * e * home.x;
+      y = (1 - e) * (1 - e) * f.y + 2 * (1 - e) * e * cy + e * e * home.y;
+      rot = e * TAU * 1.5;
+      sc = lerp(1.1, 0.3, e);
+      if (u >= 1) {
+        alpha = 0;
+        if (!f.landed) {
+          f.landed = true;
+          this.collected += f.n;
+          this.barSegs.push({ col, n: f.n });
+          this.barPop = { ...home, col, t: 0 };
+          vibrate(10);
+        }
+      } else {
+        f.trail.push({ x, y });
+        if (f.trail.length > 16) f.trail.shift();
+      }
+    }
+    if (T >= POP && f.trail.length) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      f.trail.forEach((p, i) => {
+        const q = (i + 1) / f.trail.length;
+        ctx.fillStyle = rgb(lite, 0.5 * q * (alpha ? 1 : 0.5));
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1 + rr * 0.35 * q * sc, 0, TAU); ctx.fill();
+      });
+      ctx.restore();
+      if (!alpha) f.trail.shift();
+    }
+    if (alpha) drawSpool(ctx, x, y, rr, col, null, { rot, fill: 1, scale: sc, spin: T * 6 });
   }
 
   drawConfetti(f, dt) {
@@ -905,19 +1143,27 @@ export class SpoolGame {
   drawSupply(dt) {
     const { ctx, W } = this.cv;
     const { R } = this;
+    const SIZE = [1, 0.78, 0.64];
+    this.drawTray();
+    // a sunken socket for every place in the tray; the front row's glow says "tap me"
+    for (let d = 0; d < 3; d++) {
+      for (let c = 0; c < COLS; c++) {
+        const p = this.supplyPos(c, d), r = R * SIZE[d];
+        const sy = p.y + r * 0.64, rx = r * 0.98, ry = rx * 0.5;
+        const g = ctx.createRadialGradient(p.x, sy - ry * 0.4, rx * 0.2, p.x, sy, rx);
+        g.addColorStop(0, '#1f0d0b'); g.addColorStop(0.8, '#33140f'); g.addColorStop(1, '#5c2a22');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(p.x, sy, rx, ry, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = d === 0 ? `rgba(255,214,140,${0.35 + 0.15 * Math.sin(this.time * 3 + c)})` : 'rgba(255,230,200,0.12)';
+        ctx.lineWidth = d === 0 ? 2 : 1;
+        ctx.beginPath(); ctx.ellipse(p.x, sy + 0.5, rx, ry, 0, 0.1, Math.PI - 0.1); ctx.stroke();
+      }
+    }
     for (let d = 2; d >= 0; d--) {
-      // a little wooden shelf under each row
-      const sy = this.supplyPos(0, d).y + R * [1, 0.78, 0.64][d] * 0.98;
-      ctx.globalAlpha = [1, 0.6, 0.35][d];
-      ctx.fillStyle = 'rgba(20,8,6,0.4)';
-      roundRect(ctx, 12, sy + 3, W - 24, 9, 5); ctx.fill();
-      ctx.fillStyle = woodGradient(ctx, 12, W - 12);
-      roundRect(ctx, 12, sy, W - 24, 9, 5); ctx.fill();
-      ctx.globalAlpha = 1;
       for (let c = 0; c < COLS; c++) {
         const s = this.cols[c][d];
         if (s?.link && this.cols[c + 1]?.[d] === s.link) {
-          strand(ctx, this.supplyPos(c, d), this.supplyPos(c + 1, d), CREAM, d ? 2 : 3.5, -8, 0, 1, [1, 0.6, 0.35][d]);
+          strand(ctx, this.supplyPos(c, d), this.supplyPos(c + 1, d), CREAM, d ? 2.5 : 3.5, -8);
         }
       }
       for (let c = 0; c < COLS; c++) {
@@ -927,20 +1173,74 @@ export class SpoolGame {
         const p = this.flyPos(s, home.x, home.y, dt);
         const hidden = s.hidden && d > 0;
         const bob = d === 0 && !s.fly ? Math.sin(this.time * 2 + c * 1.3) * 1.5 : 0;
-        drawSpoolTop(ctx, p.x + this.shakeX(s, dt), p.y + bob, R * [1, 0.78, 0.64][d], hidden ? null : this.pal[s.color],
-          hidden ? '?' : s.ammo, { alpha: [1, 0.62, 0.36][d], scale: p.sc, fill: 0 });
+        drawSpoolTop(ctx, p.x + this.shakeX(s, dt), p.y + bob, R * SIZE[d], hidden ? null : this.pal[s.color],
+          hidden ? '?' : s.ammo, { scale: p.sc, fill: 0 });
       }
     }
+  }
+
+  // The spool supply lives in a wooden sewing box lined with felt.
+  drawTray() {
+    const { ctx } = this.cv;
+    const { R, colW } = this;
+    const x0 = this.colX[0] - colW / 2 - 4, x1 = this.colX[COLS - 1] + colW / 2 + 4;
+    const y0 = this.supY - R * 1.75, y1 = this.supplyPos(0, 2).y + R * 0.64 * 1.35 + 10;
+    const w = x1 - x0, h = y1 - y0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15,5,3,0.45)';
+    roundRect(ctx, x0 + 2, y0 + 6, w, h, 20); ctx.fill();
+    // wooden box with a lit top edge
+    const wood = ctx.createLinearGradient(0, y0, 0, y1);
+    wood.addColorStop(0, '#c98d55'); wood.addColorStop(0.08, '#9c6436'); wood.addColorStop(1, '#6e4122');
+    ctx.fillStyle = wood;
+    roundRect(ctx, x0, y0, w, h, 20); ctx.fill();
+    // wood grain
+    ctx.strokeStyle = 'rgba(60,30,12,0.25)';
+    ctx.lineWidth = 1;
+    for (let gy = y0 + 5; gy < y1; gy += 7) {
+      ctx.beginPath(); ctx.moveTo(x0 + 8, gy); ctx.bezierCurveTo(x0 + w * 0.3, gy + 2, x0 + w * 0.6, gy - 2, x1 - 8, gy + 1); ctx.stroke();
+    }
+    // felt lining, sunk into the box
+    const m = 8;
+    const felt = ctx.createLinearGradient(0, y0 + m, 0, y1 - m);
+    felt.addColorStop(0, '#3a2a40'); felt.addColorStop(1, '#2c2033');
+    ctx.fillStyle = felt;
+    roundRect(ctx, x0 + m, y0 + m, w - 2 * m, h - 2 * m, 14); ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; // inner shadow along the top
+    ctx.fillRect(x0, y0 + m, w, 7);
+    ctx.restore();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = 'rgba(255,240,215,0.45)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x0 + m + 5, y0 + m + 5, w - 2 * m - 10, h - 2 * m - 10, 10); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   }
 
   // Rail capacity: one little yarn ball per spool allowed on the rail.
   drawMeter(dt) {
     const { ctx } = this.cv;
+    const mp = this.barPop;
+    if (mp && (mp.t += dt) < 0.45) {
+      const q = mp.t / 0.45;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgb(shade(mp.col, 1.5), 1 - q);
+      ctx.lineWidth = 3 * (1 - q) + 0.5;
+      ctx.beginPath(); ctx.arc(mp.x, mp.y, 6 + 18 * ease(q), 0, TAU); ctx.stroke();
+      for (let n = 0; n < 5; n++) {
+        const a = (n / 5) * TAU - Math.PI / 2, d = 8 + 16 * ease(q);
+        star(ctx, mp.x + Math.cos(a) * d, mp.y + Math.sin(a) * d, 4 * (1 - q), q * 4, `rgba(255,240,190,${1 - q})`);
+      }
+      ctx.restore();
+    }
     const used = this.onTrack();
     this.capFlash = Math.max(0, this.capFlash - dt);
     const r = 5.5, gap = 16;
     const x0 = this.cv.W / 2 - ((this.trackMax - 1) * gap) / 2;
-    const y = Math.max(9, this.py - this.g - this.rr - 10);
+    const y = this.meterPos(0).y;
     for (let n = 0; n < this.trackMax; n++) {
       const x = x0 + n * gap + (this.capFlash ? Math.sin(this.time * 60) * 2 : 0);
       ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);

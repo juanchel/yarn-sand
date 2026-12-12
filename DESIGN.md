@@ -48,25 +48,29 @@ Coloured spools ride a track around the picture and shoot away matching pixels. 
 
 ## Game 2: Sand Buckets
 
-The picture is a pile of coloured sand resting on a sliding-block puzzle. She slides buckets to the top row so they drain the right colours. It is relaxed: there is no way to lose.
+The picture is a pile of coloured sand in a wooden frame, resting on a sliding-block puzzle. Each level is one or more **sets**: small hand-checked sliding puzzles. Slide every bucket of the set under sand of its colour; it fills up, pops and flies into the jar at the top. It is relaxed: there is no way to lose.
 
 **Layout (portrait phone):**
-- Sand picture on top, one grain per pixel.
-- Directly under it, a bucket grid (default 5 wide by 6 tall) with 2 to 3 empty cells. Each bucket has a colour, a shape (1x1, 1x2, 2x1, 2x2, L of 3), and a capacity number. Each grid column sits under an equal share of the sand columns.
+- Top: a glass "jar" progress bar that fills with every bucket's sand, and one gift marker per set.
+- The sand picture, one grain per pixel, over a dark backdrop with drifting snow.
+- A ledge with one chute per grid column. Coloured chips in each chute show which colours rest on that column's floor.
+- The bucket grid (e.g. 5x5) on green felt. The top row (gold stitched outline) is the drain row. Pieces are buckets (colour, shape of 1 to 3 cells, a number = grains still wanted) and gift boxes (just in the way).
 
 **Rules:**
-1. Drag a bucket to slide it through empty cells in a straight line, as far as the drag goes. Each slide is one move.
-2. Sand follows falling-sand rules every frame: down if empty, else diagonally down-left or down-right if empty, else stay. Sand flows sideways like this.
-3. The sand rests on the grid's top edge. Above a top-row cell of a **matching** bucket, grains of that colour fall in, and the capacity counts down. Sand above an empty cell or a non-matching bucket stays put and blocks what is above it.
-4. A full bucket pops and disappears, freeing its cells.
-5. **Win:** all sand gone. Undo and Restart are always available. Show the move count; stars are optional.
+1. Drag a piece along one line through empty cells, as far as the drag goes. Each drag is one move.
+2. Nothing drains while dragging. When a move ends with a bucket in the top row under sand of its colour, the sand settles completely: matching grains drain into every top-row bucket of that colour, the sand above falls, and grains can slide sideways a little (`spread`).
+3. A full bucket pops and frees its cells. When a set's buckets are all full, its gift boxes unwrap and the next set arrives.
+4. After the last set, the leftover sand pours out into the jar, then the photo is revealed.
+5. The sand is fully deterministic (no randomness), so the same moves always give the same result.
+6. Undo, Hint (💡 shows the next move of a shortest solution) and Restart are always there. If a move leaves no way to finish the set, a toast says so and points at Undo. The win screen says how many moves it took; matching par (the sum of each set's shortest solution) adds a gold PAR seal. Being over par is never shown as a failure.
 
-**Level generation:** for each colour, split its grain count across 1 to 3 buckets. Place buckets randomly, and reject layouts where no bucket can move.
+**How sets are built** (while playing, in a Web Worker, from the sand as it really is):
+1. Pick 3 to 6 bucket colours from what rests on or just above the floor.
+2. Pack those buckets plus gift boxes into the grid with a few empty cells. Nothing may start out draining.
+3. Play the set forward: route each bucket, in an order the sand allows, by the fewest drags to a spot where it drains, then let the sand settle. Each bucket's number becomes what it drained, so every set is solvable by construction.
+4. An A* solver (fewest drags) measures the real par. Many candidates are tried and the best is kept: par within the level's range, many different pieces used, gift boxes in the way, and plenty of sand cleared.
 
-**Twists (introduced gradually across levels):**
-- Bigger and L-shaped buckets that are harder to route.
-- A fixed bucket that can't move.
-- Frozen sand of one colour that only starts flowing once a neighbouring colour is cleared.
+**Ideas for later:** a fixed piece that can't move; buckets that need two separate runs; frozen sand that only flows once a neighbour colour is cleared.
 
 ## Photos to levels
 
@@ -101,7 +105,7 @@ export const LEVELS = [
     size: 64,
     colors: 4,
     note: "Movie night, three of us on one couch.",
-    difficulty: { gridW: 5, gridH: 6, empty: 3 }
+    difficulty: { waves: 3, gridW: 5, gridH: 5, empty: 5, buckets: [4, 5], par: [6, 10], spread: 2 }
   }
   // ...
 ];
@@ -112,7 +116,7 @@ export const LEVELS = [
 ## Tech
 
 - Plain HTML, CSS and JavaScript (ES modules). No frameworks, no build step, so it deploys straight to GitHub Pages and anyone can edit it.
-- Rendering on `<canvas>`. The sand simulation updates a typed array and draws it via `ImageData`.
+- Rendering on `<canvas>`. The sand is a typed array; each grain is stamped from a small pre-rendered sprite into an offscreen layer that is only redrawn when sand moves.
 - Touch-first input (pointer events), portrait layout, and `viewport` meta set for phones. Add a web app manifest so she can "Add to Home Screen".
 - Progress in `localStorage`.
 
@@ -126,7 +130,9 @@ js/convert.js       photo -> pixel grid (crop, resize, k-means, smoothing)
 js/dummy.js         placeholder pictures drawn in code ("dummy:dog" etc.)
 js/util.js          shared helpers (seeded random, canvas, drawing, snow)
 js/spool.js         Spool Loop game
-js/sand.js          Sand Buckets game
+js/sand.js          Sand Buckets game (input, animation, drawing)
+js/sand-core.js     Sand Buckets rules, solver and set builder (shared with the worker and tools)
+js/sand-worker.js   runs the set builder and solver off the main thread
 js/levels.js        level list (photos, notes, difficulty)
 photos/             her photos (resized to about 800px before committing)
 tools/preview.html  dev-only tuning page (not built yet)
@@ -137,11 +143,9 @@ DESIGN.md           this file
 **Testing:** add `?all` to the URL to unlock every level. `window.__game` holds the running game in the console.
 
 **Implementation notes:**
-- Spool Loop builds its supply by peeling the picture from the outside in, so spools come roughly in the order their colours become reachable; `shuffle` controls how far they're mixed up. Laps speed up 1.7x once less than 8% of pixels remain.
-- Sand Buckets never starts with a top-row bucket sitting under matching sand, so nothing drains before the first move. The grid is filled by an exact-cover search; big colours are split into more buckets so the grid can always be filled.
-- Every Sand Buckets layout is checked by a solver (`checkSolvable` in `js/sand.js`) before it's used. It runs the real sand rules at full resolution, treating the game as turn-based (sand settles fully after each one-cell move). Layouts it can't clear within 30,000 search steps are thrown away; after 25 failures it adds an empty cell. `tools/sand-solver.js` reports the result for every sand level (run it from the browser console).
-- Known gap: the real game is real-time with random sand slumping, so it can differ slightly from the solver's turn-based run. Undo and Restart cover the rare case where that matters. Found in playtesting: this really happens (a move the solver liked dead-ended live), and long solutions come from sand settling in 45° slopes that strand grains. Planned fix: deterministic sand, drain only on release, flatter sand, roomier boards, stuck detection and a Hint button.
-- Sand `difficulty.spread` (default 1): how far a falling grain may slide sideways, so higher values give flatter piles. Deck the Halls uses 6 on a 4×4 board as a stop-gap easy level.
+- Spool Loop builds its supply by peeling the picture from the outside in, so spools come roughly in the order their colours become reachable; `shuffle` controls how far they're mixed up. Once the picture is nearly done (12% left, or the supply box is empty) the whole game runs at 2.4x, with a fast-forward badge by the progress bar.
+- Sand Buckets: `difficulty` keys are `waves` (number of sets; 1 for an easy level), `gridW`, `gridH`, `empty` (free cells), `buckets` ([min, max] per set), `par` ([min, max] drags for the first set, +1 for each later set) and `spread` (how far sand slides sideways as it falls; default 2). `tools/sand-solver.js` builds every sand level's sets and replays their solutions (run it from the browser console). Real playtesting found the old real-time random sand could dead-end moves the solver liked, which is why sand is now deterministic and settles only when a move ends.
+- Sand Buckets look: textured grains with a bright lip where sand meets air; buckets are glossy plastic tubs with a well that fills with sand as their number counts down; dragging a bucket over a spot where it would drain lights up that column; draining sand streams down through the chute into the bucket; full buckets flash, throw out grains and fly into the jar; ribbon banners for each set; confetti and stars at the end.
 - Spool Loop look: the picture is drawn as knitted V stitches (pre-rendered sprite per colour, stamped into an offscreen layer; removing one repairs the overlapping neighbours). The rail is a stitched felt band with real quarter-circle corners; spools ride it by arc length and turn with it. Spools start empty (bare wood with painted end caps and a colour badge) and collect yarn: each shot unravels a stitch and the strand reels into the spool, which winds fuller as its number counts down, then flies off when full. Also: a rail capacity meter, launch and park hop animations, supply rows sliding forward, slots pulsing red when almost full, a board shake on losing, and yarn confetti on winning. `lapTime` default is now 6.2 s.
 - Similar colours (closer than 45 RGB units) are merged by the converter so every colour is easy to tell apart. Small details can disappear, so pick photos with big clear shapes or raise `colors`.
 

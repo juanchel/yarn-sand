@@ -60,6 +60,11 @@ html, body {
   transition: transform .08s, box-shadow .08s;
 }
 .icon:active { transform: translateY(3px); box-shadow: 0 1px 0 #a9805e, 0 2px 4px rgba(0, 0, 0, .3); }
+/* four buttons on a phone: tighten up so the title still fits */
+@media (max-width: 430px) {
+  .bar:has(.icon:nth-of-type(4)) .icon { width: 40px; height: 40px; font-size: 20px; border-radius: 12px; }
+  .bar:has(.icon:nth-of-type(4)) .bar-title { font-size: 17px; }
+}
 
 .stage { flex: 1; position: relative; min-height: 0; }
 .stage canvas { position: absolute; inset: 0; touch-action: none; }

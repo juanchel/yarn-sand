@@ -120,6 +120,7 @@ async function startLevel(i) {
     h('header', { class: 'bar' },
       h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
       h('div', { class: 'bar-title' }, h('div', { text: `${i + 1}. ${L.title || 'Level ' + (i + 1)}` }), moves),
+      L.game === 'sand' ? h('button', { class: 'icon', text: '💡', 'aria-label': 'Hint', onclick: () => game?.hint() }) : null,
       L.game === 'sand' ? h('button', { class: 'icon', text: '↶', 'aria-label': 'Undo', onclick: () => game?.undo() }) : null,
       h('button', { class: 'icon', text: '↻', 'aria-label': 'Restart', onclick: () => run() })),
     stage);
