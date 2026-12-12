@@ -24,13 +24,13 @@ export const LEVELS = [
   },
   {
     title: 'Deck the halls',
-    game: 'sand',
+    game: 'frost',
     photo: 'dummy:tree',
     size: 32,
     colors: 4,
-    seed: 1,
+    seed: 10,
     note: 'Placeholder note: a memory about this photo goes here.',
-    difficulty: { waves: 1, gridW: 4, gridH: 5, empty: 5, buckets: [5, 6], par: [5, 8], spread: 2 },
+    difficulty: { side: 6, hues: 4, moves: 22 },
   },
   {
     title: 'Home',
@@ -43,12 +43,13 @@ export const LEVELS = [
   },
   {
     title: 'Grumpy',
-    game: 'sand',
+    game: 'frost',
     photo: 'dummy:cat',
     size: 40,
     colors: 5,
     note: 'Placeholder note: a memory about this photo goes here.',
-    difficulty: { waves: 3, gridW: 5, gridH: 5, empty: 5, buckets: [4, 5], par: [6, 10], spread: 2 },
+    seed: 1,
+    difficulty: { side: 7, hues: 4, moves: 23 },
   },
   {
     title: 'Snow day',

@@ -5,7 +5,7 @@
 
 import { EMPTY, mulberry32, rgb, shade, roundRect, Canvas, vibrate, clamp } from './util.js';
 import { FONT } from './spool.js';
-import { BOX, makeWorld, resolve, bottomMasks, drainsAt, gravity, work } from './sand-core.js';
+import { BOX, projectPath, makeWorld, resolve, bottomMasks, drainsAt, gravity, work } from './sand-core.js';
 
 const TAU = Math.PI * 2;
 const ease = (k) => 1 - Math.pow(1 - k, 3);
@@ -363,14 +363,8 @@ export class SandGame {
     });
   }
 
-  reach(b, dx, dy) {
-    let n = 0;
-    while (this.canMove(b, dx * (n + 1), dy * (n + 1))) n++;
-    return n;
-  }
-
   args(extra) {
-    return { N: this.N, GW: this.GW, GH: this.GH, spread: this.spread, ...extra };
+    return { N: this.N, GW: this.GW, GH: this.GH, spread: this.spread, gates:this.w.gates, ...extra };
   }
 
   plain(bs) {
@@ -394,6 +388,7 @@ export class SandGame {
   }
 
   placeWave(r) {
+    this.w.gates = r.gates;
     const order = [...r.buckets].sort((a, b) => a.y - b.y || a.x - b.x).map((b) => b.id);
     this.buckets = r.buckets.map((b) => ({
       ...b, full: b.cap, show: b.cap, vx: b.x, vy: b.y,
@@ -403,9 +398,10 @@ export class SandGame {
     this.rebuildOcc();
     if (this.banner) this.banner.life = Math.min(this.banner.life, this.time - this.banner.t0 + 0.35);
     this.par += r.par;
+    if (!this.wave) this.coach = this.time;
     this.solution = { ver: this.ver, path: r.path };
+    this.fallback = r.path;
     this.history = [];
-    this.stuck = null;
     this.hintShow = null;
     this.state = 'play';
     vibrate(6);
@@ -415,27 +411,38 @@ export class SandGame {
     return {
       sand: this.sand.slice(),
       buckets: this.plain(this.buckets).map((b, i) => ({ ...b, full: this.buckets[i].full })),
-      left: this.left, moves: this.moves, collected: this.collected, segs: this.barSegs.slice(),
+      fallback:this.fallback, left: this.left, moves: this.moves, collected: this.collected, segs: this.barSegs.slice(),
     };
   }
 
-  commit(b, dx, dy) {
+  commit(b, dx, dy, segments = 1, trail = [[0,0],[dx,dy]]) {
     this.history.push(this.snapshot());
     if (this.history.length > 120) this.history.shift();
     b.x += dx; b.y += dy;
     this.rebuildOcc();
-    this.moves++;
+    this.moves += segments;
+    this.coach = null;
     this.ver++;
     this.cb.onMoves?.(this.moves);
     // Following the hint keeps the rest of the known solution valid.
     const sol = this.solution, m = sol?.path?.[0];
     const followed = m && m.id === b.id && m.dx * m.n === dx && m.dy * m.n === dy;
     this.solution = followed ? { ver: this.ver, path: sol.path.slice(1) } : null;
+    // Keep a guaranteed hint even if the bounded solver times out.
+    // Reverse the detour, then replay the previous route without cleared pieces.
+    const reverse = [];
+    for (let i = trail.length-1; i > 0; i--) {
+      const x = trail[i-1][0]-trail[i][0], y = trail[i-1][1]-trail[i][1];
+      const n = Math.abs(x)+Math.abs(y);
+      const last = reverse.at(-1);
+      if (last && last.dx === Math.sign(x) && last.dy === Math.sign(y)) last.n += n;
+      else reverse.push({ id:b.id, dx:Math.sign(x), dy:Math.sign(y), n });
+    }
     this.hintShow = null;
-    this.stuck = null;
     b.land = 1;
     vibrate(7);
     if (drainsAt(bottomMasks(this.w, this.sand), b, b.x, b.y)) this.pour();
+    this.fallback = this.solution?.path ?? projectPath(this.w.gates,this.buckets,reverse.concat(this.fallback ?? []));
   }
 
   // Settle the move at once (the rules), then play the sand back pass by pass (the show).
@@ -477,7 +484,6 @@ export class SandGame {
     this.state = 'play';
     for (const pc of this.pieces) if (pc.color !== BOX) pc.show = pc.cap;
     if (!this.buckets.some((b) => b.color !== BOX)) this.waveDone();
-    else this.checkStuck();
   }
 
   finishPlayback() {
@@ -485,28 +491,6 @@ export class SandGame {
     if (!p) return;
     while (p.i < p.frames.length) this.applyPass(p.frames[p.i++], false);
     this.endPlay();
-  }
-
-  // Is there still a way to finish this set? One check at a time, so the worker never queues
-  // up stale work ahead of the next set.
-  checkStuck() {
-    if (this.checking) { this.checkAgain = true; return; }
-    this.checking = true;
-    const ver = this.ver;
-    this.brain.ask('solve', this.args({ sand: this.sand.slice(), buckets: this.plain(this.buckets), maxNodes: 5000 })).then((r) => {
-      this.checking = false;
-      if (this.dead) return;
-      if (this.checkAgain || ver !== this.ver) {
-        this.checkAgain = false;
-        if (this.state === 'play') this.checkStuck();
-        return;
-      }
-      if (this.state !== 'play') return;
-      if (r?.stuck) {
-        this.stuck = { t0: this.time };
-        vibrate([12, 50, 12]);
-      } else if (r?.path) this.solution = { ver, path: r.path };
-    });
   }
 
   waveDone() {
@@ -586,6 +570,7 @@ export class SandGame {
   // ---- input -----------------------------------------------------------------------
 
   down(e) {
+    if (this.drag || e.isPrimary === false) return;
     if (this.play) this.finishPlayback();
     if (this.state !== 'play') return;
     const p = this.cv.pos(e);
@@ -593,53 +578,102 @@ export class SandGame {
     if (cx < 0 || cy < 0 || cx >= this.GW || cy >= this.GH) return;
     const b = this.occ[cy * this.GW + cx];
     if (!b) return;
-    this.drag = { b, sx: p.x, sy: p.y, axis: null, off: 0, lo: 0, hi: 0, hit: false };
+
+    this.drag = { b, id: e.pointerId, sx: p.x, sy: p.y, path: [[0, 0]], moved: false };
     this.cv.canvas.setPointerCapture?.(e.pointerId);
     vibrate(4);
   }
 
+  forecast(b, dx, dy) {
+    if (!drainsAt(this.w.gates,b,b.x+dx,b.y+dy)) return null;
+    return { dx, dy, full:true, amount:b.cap };
+  }
+
+  quickMoves() {
+    if (this.quickVer === this.ver && this.quickBoard === this.buckets) return this.quick;
+    this.quickBoard = this.buckets;
+    this.quickVer = this.ver;
+    this.quick = new Map();
+    for (const b of this.buckets) {
+      if (b.color === BOX) continue;
+      const options = [];
+      for (const [x,y] of [[0,-1],[-1,0],[1,0]]) {
+        for (let i = 1; this.canMove(b,x*i,y*i); i++) {
+          const f = this.forecast(b,x*i,y*i);
+          if (f?.full) options.push(f);
+        }
+      }
+      if (options.length === 1) this.quick.set(b, options[0]);
+    }
+    return this.quick;
+  }
+
   move(e) {
     const d = this.drag;
-    if (!d) return;
+    if (!d || d.id !== e.pointerId) return;
     const p = this.cv.pos(e);
-    const ddx = p.x - d.sx, ddy = p.y - d.sy;
-    const ax = Math.abs(ddx) / this.cw, ay = Math.abs(ddy) / this.ch;
-    // Pick (or, while still near home, switch) the axis the finger is mostly moving along.
-    if (!d.axis || Math.abs(d.off) < 0.22) {
-      if (Math.max(ax, ay) < 0.1) return;
-      const want = ax > ay ? 'x' : 'y';
-      if (want !== d.axis) {
-        d.axis = want;
-        const b = d.b;
-        d.lo = want === 'x' ? -this.reach(b, -1, 0) : -this.reach(b, 0, -1);
-        d.hi = want === 'x' ? this.reach(b, 1, 0) : this.reach(b, 0, 1);
-      }
+    const tx = (p.x-d.sx)/this.cw, ty = (p.y-d.sy)/this.ch;
+    if (Math.hypot(tx,ty) > 0.16) d.moved = true;
+    // Walk cell boundaries even when a fast swipe skips pointer events.
+    // Try the other axis at a wall and erase loops when doubling back.
+    let [x,y] = d.path.at(-1);
+    while (true) {
+      const a = tx-x, b = ty-y;
+      const steps = [[Math.sign(a),0,Math.abs(a)],[0,Math.sign(b),Math.abs(b)]];
+      const step = steps.sort((u,v) => v[2]-u[2]).find(([i,j,r]) =>
+        r > 0.54 && this.canMove(d.b,x+i,y+j));
+      if (!step) break;
+      x += step[0]; y += step[1];
+      const back = d.path.findIndex(([i,j]) => x === i && y === j);
+      if (back < 0) d.path.push([x,y]);
+      else d.path.length = back+1;
     }
-    const raw = d.axis === 'x' ? ddx / this.cw : ddy / this.ch;
-    const rub = (t) => 0.16 * (1 - Math.exp(-t * 2.5));
-    d.off = raw > d.hi ? d.hi + rub(raw - d.hi) : raw < d.lo ? d.lo - rub(d.lo - raw) : raw;
-    const over = raw > d.hi + 0.3 || raw < d.lo - 0.3;
-    if (over && !d.hit) { d.hit = true; d.b.bump = 1; vibrate(3); } else if (!over) d.hit = false;
+    if (x !== d.x || y !== d.y) {
+      d.x = x; d.y = y;
+      d.preview = x || y ? this.forecast(d.b,x,y) : null;
+      if (d.preview) vibrate(5);
+    }
+    const a = tx-x, b = ty-y;
+    const horizontal = Math.abs(a) > Math.abs(b);
+    const free = this.canMove(d.b,x+(horizontal ? Math.sign(a) : 0),y+(horizontal ? 0 : Math.sign(b)));
+    const limit = free ? 0.54 : 0.09;
+    d.b.vx = d.b.x+x+(horizontal ? clamp(a,-limit,limit) : 0);
+    d.b.vy = d.b.y+y+(horizontal ? 0 : clamp(b,-limit,limit));
   }
 
   up(e) {
     const d = this.drag;
-    if (!d) return;
-    if (e?.type === 'pointerup') this.move(e);
+    if (!d || d.id !== e.pointerId) return;
+    if (e.type === 'pointerup') this.move(e);
     this.drag = null;
-    const b = d.b;
-    if (!d.axis) return;
-    const n = Math.round(clamp(d.off, d.lo, d.hi));
-    if (d.axis === 'x') b.vx = b.x + d.off; else b.vy = b.y + d.off;
-    if (n !== 0) this.commit(b, d.axis === 'x' ? n : 0, d.axis === 'y' ? n : 0);
+    if (e.type !== 'pointerup') return;
+    if (!d.moved) {
+      const f = this.quickMoves().get(d.b);
+      if (f) {
+        this.commit(d.b,f.dx,f.dy);
+        if (this.play) this.play.delay = 0.14;
+      }
+      else { d.b.bump = 1; this.coach = this.time; }
+      return;
+    }
+    if (!d.x && !d.y) return;
+    let turns = 0, axis;
+    for (let i = 1; i < d.path.length; i++) {
+      const next = d.path[i][0] === d.path[i-1][0] ? 'y' : 'x';
+      if (next !== axis) turns++;
+      axis = next;
+    }
+    this.commit(d.b,d.x,d.y,turns,d.path);
   }
 
   undo() {
+    this.drag = null;
     if (this.play) this.finishPlayback();
     if (this.state !== 'play' || !this.history.length) return;
     const s = this.history.pop();
     const shown = new Map(this.pieces.map((p) => [p.id, p]));
     this.sand = s.sand;
+    this.fallback = s.fallback;
     this.left = s.left;
     this.moves = s.moves;
     this.collected = s.collected;
@@ -654,7 +688,6 @@ export class SandGame {
     this.parts.length = 0;
     this.ver++;
     this.solution = null;
-    this.stuck = null;
     this.hintShow = null;
     this.dirty = true;
     this.rewind = this.time;
@@ -663,9 +696,9 @@ export class SandGame {
   }
 
   async hint() {
+    if (this.drag) return;
     if (this.play) this.finishPlayback();
     if (this.state !== 'play') return;
-    if (this.stuck) { this.stuck.t0 = this.time; vibrate(8); return; }
     const ver = this.ver;
     let path = this.solution?.ver === ver ? this.solution.path : null;
     if (!path) {
@@ -673,9 +706,7 @@ export class SandGame {
       const r = await this.brain.ask('solve', this.args({ sand: this.sand.slice(), buckets: this.plain(this.buckets), maxNodes: 20000 }));
       this.thinking = null;
       if (this.dead || this.ver !== ver || this.state !== 'play') return;
-      if (r?.stuck) { this.stuck = { t0: this.time }; return; }
-      if (!r?.path?.length) return;
-      path = r.path;
+      path = r?.path?.length ? r.path : this.fallback;
       this.solution = { ver, path };
     }
     if (!path.length) return;
@@ -763,7 +794,7 @@ export class SandGame {
     if (this.play) {
       const p = this.play;
       // short drains still take ~0.6s so you see them; long ones never drag past ~2.6s
-      p.acc += dt * Math.max(Math.min(PASSES, p.frames.length / 0.6), p.frames.length / 2.6);
+      if (!p.delay || (p.delay -= dt) <= 0) p.acc += dt * Math.max(Math.min(PASSES, p.frames.length / 0.6), p.frames.length / 2.6);
       while (p.acc >= 1 && p.i < p.frames.length) { p.acc -= 1; this.applyPass(p.frames[p.i++], true); }
       if (p.i >= p.frames.length) this.endPlay();
     }
@@ -797,10 +828,40 @@ export class SandGame {
     this.drawGrains(ctx, dt);
     if (this.drag) this.drawPiece(ctx, this.drag.b);
     this.drawFx(ctx, dt);
+    this.drawGuide(ctx);
     this.drawBar(ctx);
     this.drawBanner(ctx);
     this.drawToast(ctx);
     this.drawConfetti(ctx, dt);
+  }
+
+  drawGuide(ctx) {
+    if (this.state !== 'play' || this.banner) return;
+    const d = this.drag, f = d?.preview;
+    ctx.save();
+    const ready = this.quickMoves();
+    if (!d?.moved) for (const [b] of ready) {
+      if (this.time < b.born + 0.2) continue;
+      const [i,j] = b.cells[0];
+      const x = this.gx+(b.vx+i+0.81)*this.cw, y = this.gy+(b.vy+j+0.22)*this.ch;
+      const r = Math.min(this.ch*0.19,11);
+      ctx.fillStyle = '#693819';
+      ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill();
+      star(ctx,x,y,r*0.93,0.18*Math.sin(this.time*4),'#ffdf62');
+    }
+    let label;
+    if (f) label = f.full ? 'Full!  +' + f.amount : '+' + f.amount + ' grains';
+    else if (!d?.moved && this.coach != null && this.time-this.coach < 4)
+      label = ready.size ? 'Tap ★ or drag to a matching dot' : 'Match a dot to fill the bucket';
+    if (label) {
+      ctx.font = '700 14px '+FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(label).width+26, x = this.cv.W/2, y = this.sy+this.S-34;
+      ctx.fillStyle = '#253032ed';
+      roundRect(ctx,x-w/2,y-15,w,30,15); ctx.fill();
+      ctx.fillStyle = '#fff2bc'; ctx.fillText(label,x,y+1);
+    }
+    ctx.restore();
   }
 
   drawPicture(ctx) {
@@ -826,14 +887,13 @@ export class SandGame {
     ctx.imageSmoothingEnabled = true;
     // where the dragged bucket would drain: light up those columns' floor
     const d = this.drag;
-    if (d && d.b.color !== BOX && d.axis) {
-      const n = Math.round(clamp(d.off, d.lo, d.hi));
-      const x = d.b.x + (d.axis === 'x' ? n : 0), y = d.b.y + (d.axis === 'y' ? n : 0);
+    if (d?.preview) {
+      const x = d.b.x + d.x, y = d.b.y + d.y;
       if (drainsAt(bottomMasks(this.w, this.sand), d.b, x, y)) {
         const pulse = 0.5 + 0.5 * Math.sin(this.time * 10);
         ctx.globalCompositeOperation = 'lighter';
         for (const [cx, cy] of d.b.cells) {
-          if (y + cy !== 0) continue;
+          if (y + cy !== 0 || !(this.w.gates[x+cx] & (1 << d.b.color))) continue;
           const gx = this.gx + (x + cx) * this.cw;
           const hgt = this.cell * 12;
           const gr = ctx.createLinearGradient(0, sy + S, 0, sy + S - hgt);
@@ -876,18 +936,10 @@ export class SandGame {
   drawChutes(ctx) {
     const { N, GW, cw, gx, sy, S, gy } = this;
     const ly = sy + S + 4, lh = gy - ly - 6;
-    const view = this.play ? this.view : this.sand;
-    const row = (N - 1) * N;
     for (let g = 0; g < GW; g++) {
       const x = gx + g * cw + 6, w = cw - 12;
-      // what rests on this column's floor, most first
-      const cnt = new Map();
-      for (let sx = 0; sx < N; sx++) {
-        if (this.w.col[sx] !== g) continue;
-        const v = view[row + sx];
-        if (v !== EMPTY) cnt.set(v & 15, (cnt.get(v & 15) || 0) + 1);
-      }
-      const chips = [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const chips = [...new Set(this.pieces.filter(b => b.color !== BOX &&
+        (this.w.gates?.[g] & (1 << b.color))).map(b => b.color))];
       const glow = this.chute[g];
       if (glow > 0) {
         ctx.fillStyle = rgb(shade(this.pal[this.chuteCol[g]], 1.3), 0.55 * glow);
@@ -898,9 +950,9 @@ export class SandGame {
         roundRect(ctx, x, ly + 3, w, lh - 4, 6);
         ctx.stroke();
       }
-      const r = Math.min(5, lh * 0.24);
+      const r = Math.min(7, lh * 0.34, w / (2.6 * chips.length));
       const total = chips.length * r * 2.6;
-      chips.forEach(([c], i) => {
+      chips.forEach((c, i) => {
         const cx = x + w / 2 - total / 2 + r * 1.3 + i * r * 2.6, cy = ly + 3 + (lh - 4) / 2;
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath(); ctx.arc(cx, cy + 1, r, 0, TAU); ctx.fill();
@@ -940,11 +992,6 @@ export class SandGame {
     const k = b.born < 0 ? 1 : clamp((this.time - b.born) / 0.38, 0, 1);
     if (k <= 0) return;
     let ox = this.gx + b.vx * this.cw, oy = this.gy + b.vy * this.ch;
-    const d = this.drag;
-    if (d?.b === b && d.axis) {
-      ox = this.gx + (b.x + (d.axis === 'x' ? d.off : 0)) * this.cw;
-      oy = this.gy + (b.y + (d.axis === 'y' ? d.off : 0)) * this.ch;
-    }
     const bx = this.box(b.cells);
     const cx = ox + (bx.x0 + bx.x1) / 2, cy = oy + (bx.y0 + bx.y1) / 2;
     const s = (k < 1 ? backOut(k) : 1) * (1 + b.lift * 0.05 + b.wob * 0.035 * Math.sin(this.time * 40)) * (o.scale ?? 1);
@@ -1049,6 +1096,23 @@ export class SandGame {
     ctx.strokeText(b.show, tx, ty);
     ctx.fillStyle = '#fffaf0';
     ctx.fillText(b.show, tx, ty);
+    // A tiny face peeks over the rim of the number.
+    const u = fs / 22;
+    ctx.translate(tx,ty-fs*0.76);
+    ctx.scale(u,u);
+    ctx.fillStyle = '#321f2b';
+    ctx.strokeStyle = '#321f2b';
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = 'round';
+    for (const side of [-1,1]) {
+      ctx.beginPath();
+      if (b.wob > 0.2 || this.drag?.b === b) {
+        ctx.arc(side*6,1,2,Math.PI,TAU); ctx.stroke();
+      } else {
+        ctx.ellipse(side*6,0,1.6,2.1,0,0,TAU); ctx.fill();
+      }
+    }
+    ctx.beginPath(); ctx.arc(0,0,2.4,0.2,Math.PI-0.2); ctx.stroke();
   }
 
   drawGift(ctx, b, ox, oy) {
@@ -1473,8 +1537,7 @@ export class SandGame {
 
   drawToast(ctx) {
     let text = null, t = 0;
-    if (this.stuck && this.state === 'play') { text = 'No way out from here · tap ↶ to undo'; t = this.time - this.stuck.t0; }
-    else if (this.thinking != null && this.time - this.thinking > 0.25) { text = 'Thinking…'; t = 1; }
+    if (this.thinking != null && this.time - this.thinking > 0.25) { text = 'Thinking…'; t = 1; }
     else if (this.state === 'loading' && !this.banner) { text = 'Wrapping the next set…'; t = 1; }
     if (!text) return;
     const { W } = this.cv;

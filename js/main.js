@@ -3,6 +3,7 @@
 import { LEVELS, GAME_TITLE, SUBTITLE, FINALE } from './levels.js';
 import { loadSource, imageToGrid, gridCanvas } from './convert.js';
 import { SpoolGame, knitCanvas } from './spool.js';
+import { FrostGame } from './frost.js';
 import { SandGame } from './sand.js';
 import { Snow, drawCover, clamp } from './util.js';
 
@@ -67,7 +68,7 @@ function showMap() {
   LEVELS.forEach((L, i) => {
     const done = isDone(i), open = isOpen(i), last = i === LEVELS.length - 1;
     const thumb = h('canvas', { class: 'thumb', width: 144, height: 144 });
-    const kind = L.game === 'spool' ? 'Yarn' : 'Sand';
+    const kind = L.game === 'spool' ? 'Yarn' : L.game === 'frost' ? 'Frost Pop' : 'Sand';
     const status = done ? 'Done' : open ? 'Play' : 'Locked';
     list.append(h('button', {
       class: `node${done ? ' done' : ''}${open ? '' : ' locked'}`,
@@ -131,10 +132,10 @@ async function startLevel(i) {
     game?.destroy();
     stage.querySelector('.overlay')?.remove();
     moves.textContent = '';
-    const Game = L.game === 'spool' ? SpoolGame : SandGame;
+    const Game = L.game === 'spool' ? SpoolGame : L.game === 'frost' ? FrostGame : SandGame;
     game = new Game(stage, grid, L.difficulty || {}, {
       onWin: () => { progress.done[i] = true; save(); showReveal(i); },
-      onLose: () => showLose(stage, run),
+      onLose: () => showLose(stage, run, L.game),
       onMoves: (m) => (moves.textContent = `${m} move${m === 1 ? '' : 's'}`),
     }, seed);
     window.__game = game; // handy for debugging in the console
@@ -142,11 +143,11 @@ async function startLevel(i) {
   run();
 }
 
-function showLose(stage, retry) {
+function showLose(stage, retry, kind) {
   stage.append(h('div', { class: 'overlay' },
     h('div', { class: 'card' },
-      h('h2', { text: 'Out of room!' }),
-      h('p', { text: 'A spool came back with nowhere to wait.' }),
+      h('h2', { text: kind === 'frost' ? 'Out of moves!' : 'Out of room!' }),
+      h('p', { text: kind === 'frost' ? 'Clear all the blue ice to win.' : 'A spool came back with nowhere to wait.' }),
       h('button', { class: 'btn', text: 'Try again', onclick: retry }))));
 }
 

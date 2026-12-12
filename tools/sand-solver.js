@@ -28,6 +28,7 @@ export async function checkSandLevels() {
         spec: { buckets: d.buckets ?? [3, 5], empty: d.empty ?? 4, par: [par[0] + k, par[1] + k], budget: 1400 },
       });
       if (!r) { sets.push({ set: k + 1, error: 'no set' }); break; }
+      w.gates = r.gates;
       let bs = r.buckets.map((b) => ({ ...b }));
       for (const m of r.path) {
         const b = bs.find((o) => o.id === m.id);

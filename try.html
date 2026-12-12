@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Photo puzzles · Playtest</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#18232c;color:#fff;font:15px system-ui}
+main{max-width:540px;padding:10px;margin:auto}
+nav,section{display:flex;gap:6px;margin:8px 0}
+button,select{font:inherit;font-weight:600;flex:1;min-width:0;background:#354755;border:0;color:white;padding:10px 3px;border-radius:6px;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+[aria-pressed=true]{background:#ffdb88;color:#18232c}
+canvas{display:block;width:min(100%, max(230px, 100dvh - 330px));margin:auto;touch-action:none;aspect-ratio:1;background:#111;cursor:pointer}
+p{margin:8px 0;line-height:1.35}
+#stats{text-align:center;font-weight:650;color:#ffdb88}
+#colors button{border:2px solid #82909a}
+#colors button:disabled{opacity:.26}
+#msg{color:#bbe1f3;text-align:center;font-size:14px}
+label{display:grid;align-items:center;padding:5px;cursor:pointer}
+@media(max-width:380px){body{font-size:13px}}
+</style>
+<main>
+<nav><button>Patchwork</button><button>Color Reach</button><button>Pixel Pop</button></nav>
+<section><select id="photo" aria-label="Picture"></select><select id="difficulty" aria-label="Difficulty"><option>Regular</option><option>Hard</option></select><label>My photo<input type="file" id="file" hidden accept="image/*"></label></section>
+<p id="rules"></p>
+<p id="stats"></p>
+<canvas width="960" height="960"></canvas>
+<section id="colors"></section>
+<section><button id="undo">Undo</button><button id="hint">Hint</button><button id="peek">Peek</button><button id="reset">Restart</button></section>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script type="module" src="./js/try.js"></script>

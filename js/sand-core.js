@@ -62,6 +62,7 @@ export function gravity(w, a, it) {
 
 /** For each grid column, a bitmask of the colours resting on it. */
 export function bottomMasks(w, sand) {
+  if (w.gates) return w.gates;
   const m = new Int32Array(w.GW), row = (w.N - 1) * w.N;
   for (let x = 0; x < w.N; x++) {
     const v = sand[row + x];
@@ -84,6 +85,37 @@ export function drainsAt(mask, b, x, y) {
  */
 export function resolve(w, sand, pieces, onPass) {
   const { N, GW } = w;
+  // The generator uses ordinary gravity to budget real grains. In play each
+  // gate can draw its colour from anywhere, so no other pour can bury it.
+  if (w.gates) {
+    for (const b of pieces) {
+      if (!drainsAt(w.gates, b, b.x, b.y)) continue;
+      const [dx] = b.cells.find(([x,y]) => !b.y && !y && (w.gates[b.x+x] & (1 << b.color)));
+      const g = b.x + dx;
+      const outlet = w.col.indexOf(g);
+      const width = w.col.lastIndexOf(g) - outlet + 1;
+      const batch = Math.max(2, Math.ceil(b.cap / 32));
+      while (b.cap) {
+        const events = [];
+        // Prefer the lowest grains nearest this chute.
+        for (let y = N-1; y >= 0 && b.cap && events.length < batch*2; y--) {
+          for (let r = 0; r < N && b.cap && events.length < batch*2; r++) {
+            const x = (outlet + Math.ceil(r/2) * (r%2 ? 1 : -1) + N) % N;
+            const i = y*N+x;
+            if (sand[i] === EMPTY || (sand[i] & 15) !== b.color) continue;
+            sand[i] = EMPTY;
+            b.cap--;
+            events.push(outlet + (x % width), b.id);
+          }
+        }
+        if (!events.length) throw Error('Insufficient reserved sand');
+        gravity(w,sand,b.cap);
+        onPass?.(events);
+      }
+    }
+    for (let i = 0; gravity(w,sand,i); i++) onPass?.([]);
+    return pieces.filter(b => b.color === BOX || b.cap > 0);
+  }
   const top = new Array(GW).fill(null);
   for (const b of pieces) {
     if (b.color === BOX) continue;
@@ -225,7 +257,10 @@ function search(w, sand, buckets, maxNodes, greedy) {
           }
           if (!fits) break;
           let child;
-          if (drainsAt(cur.mask, b, nx, ny)) {
+          if (w.gates && drainsAt(cur.mask,b,nx,ny)) {
+            const left = cur.bs.filter(o => o !== b);
+            child = { sand, bs:left, mask:w.gates, sig:'', left:leftOf(left), rem:remOf(left), drained:true };
+          } else if (drainsAt(cur.mask, b, nx, ny)) {
             const bs2 = cur.bs.map((o) => (o === b ? { ...clone(o), x: nx, y: ny } : clone(o)));
             const dk = drainKey(cur.sig, bs2);
             // Only the top-row buckets take part in a drain, so only their loads are cached.
@@ -428,6 +463,7 @@ function construct(w, sand0, layout, rng, minRun) {
   let sand = sand0.slice();
   let bs = layout.map((b) => ({ ...b, cap: b.color === BOX ? 0 : 1e9 }));
   const caps = new Map();
+  const gates = new Int32Array(w.GW);
   const path = [];
   let drained = 0;
   // Serve buckets in an order the sand allows: only colours resting on some floor can drain now.
@@ -459,12 +495,34 @@ function construct(w, sand0, layout, rng, minRun) {
     sand = best.s2;
     path.push(...best.end.moves);
     drained += best.total;
-    for (const [bid, d] of best.got) caps.set(bid, d);
+    for (const [bid, d] of best.got) {
+      caps.set(bid,d);
+      const b = best.end.bs.find(o => o.id === bid);
+      const cols = b.cells.filter(([,y]) => b.y+y === 0).map(([x]) => b.x+x);
+      const g = cols.find(x => mask[x] & (1 << b.color)) ?? cols[0];
+      gates[g] |= 1 << b.color;
+    }
     bs = best.end.bs.filter((b) => !best.got.has(b.id));
     todo = todo.filter((id) => !best.got.has(id));
   }
   const buckets = layout.map((b) => ({ ...b, cap: b.color === BOX ? 0 : caps.get(b.id) }));
-  return { buckets, path, drained };
+  if (buckets.some(b => drainsAt(gates,b,b.x,b.y))) return null;
+  // A shared gate can serve a bucket earlier. Its later moves are then redundant.
+  const projected = projectPath(gates,buckets,path);
+  return { buckets, path:projected, drained, gates };
+}
+
+// Removing a bucket only frees space. Skip its future slides, including
+// those of any other bucket that reaches a fixed gate early.
+export function projectPath(gates,buckets,path) {
+  const pending = buckets.map(b => ({...b}));
+  return path.filter(m => {
+    const b = pending.find(o => o.id === m.id);
+    if (!b) return false;
+    b.x += m.dx*m.n; b.y += m.dy*m.n;
+    if (drainsAt(gates,b,b.x,b.y)) pending.splice(pending.indexOf(b),1);
+    return true;
+  });
 }
 
 // Higher is better: a solution length inside the target range, using many different pieces.
@@ -516,19 +574,19 @@ export function makeWave({ N, GW, GH, spread, sand, colors, spec, seed }) {
     const built = construct(w, sand, layout, rng, run);
     if (!built) continue;
     // Is there a shorter way? Measure the real par (fall back to the built path).
-    const r = solve(w, sand, built.buckets, { maxNodes: spec.nodes ?? 3000, greedy: false });
+    const r = solve({...w, gates:built.gates}, sand, built.buckets, { maxNodes: spec.nodes ?? 3000, greedy: false });
     const path = r.path && r.path.length <= built.path.length ? r.path : built.path;
     if (path.length < 2) continue;
     const score = scoreOf(path, !!r.path, built.buckets, spec.par, built.drained, total);
-    if (!best || score > best.score) best = { buckets: built.buckets, path, score, drains: built.drained };
+    if (!best || score > best.score) best = { gates:built.gates, buckets: built.buckets, path, score, drains: built.drained };
     if (path.length >= spec.par[0] && path.length <= spec.par[1] && t >= (spec.settle ?? 5)) break;
   }
-  return best && { buckets: best.buckets, par: best.path.length, path: best.path, drains: best.drains, ms: Date.now() - t0 };
+  return best && { gates:best.gates, buckets: best.buckets, par: best.path.length, path: best.path, drains: best.drains, ms: Date.now() - t0 };
 }
 
 /** Entry point for the worker (and the same-thread fallback). */
 export function work(kind, a) {
   if (kind === 'wave') return makeWave(a);
-  if (kind === 'solve') return solve(makeWorld(a.N, a.GW, a.GH, a.spread), a.sand, a.buckets, { maxNodes: a.maxNodes });
+  if (kind === 'solve') return solve({...makeWorld(a.N, a.GW, a.GH, a.spread), gates:a.gates}, a.sand, a.buckets, { maxNodes: a.maxNodes });
   return null;
 }

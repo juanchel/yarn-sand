@@ -48,26 +48,26 @@ Coloured spools ride a track around the picture and shoot away matching pixels. 
 
 ## Game 2: Sand Buckets
 
-The picture is a pile of coloured sand in a wooden frame, resting on a sliding-block puzzle. Each level is one or more **sets**: small hand-checked sliding puzzles. Slide every bucket of the set under sand of its colour; it fills up, pops and flies into the jar at the top. It is relaxed: there is no way to lose.
+The picture is a pile of coloured sand in a wooden frame, resting on a sliding-block puzzle. Each level is one or more **sets**: small solver-checked sliding puzzles. Slide every bucket of the set under sand of its colour; it fills up, pops and flies into the jar at the top. It is relaxed: there is no way to lose.
 
 **Layout (portrait phone):**
 - Top: a glass "jar" progress bar that fills with every bucket's sand, and one gift marker per set.
 - The sand picture, one grain per pixel, over a dark backdrop with drifting snow.
-- A ledge with one chute per grid column. Coloured chips in each chute show which colours rest on that column's floor.
+- A ledge with one chute per grid column. Dots show which colours each chute accepts for the whole set. A dot disappears once there are no more buckets of its colour.
 - The bucket grid (e.g. 5x5) on green felt. The top row (gold stitched outline) is the drain row. Pieces are buckets (colour, shape of 1 to 3 cells, a number = grains still wanted) and gift boxes (just in the way).
 
 **Rules:**
-1. Drag a piece along one line through empty cells, as far as the drag goes. Each drag is one move.
-2. Nothing drains while dragging. When a move ends with a bucket in the top row under sand of its colour, the sand settles completely: matching grains drain into every top-row bucket of that colour, the sand above falls, and grains can slide sideways a little (`spread`).
+1. Drag through empty cells, turning corners without lifting. Each straight stretch counts as one move toward par. Backtracking erases the retraced path. Undo rewinds the whole gesture. Tap a starred bucket to take its only straight slide that fills it completely. Dragging previews how many grains the selected bucket will collect.
+2. Release a bucket under a matching dot to fill it completely. The chute draws matching grains from anywhere in the picture, even if they are buried.
 3. A full bucket pops and frees its cells. When a set's buckets are all full, its gift boxes unwrap and the next set arrives.
 4. After the last set, the leftover sand pours out into the jar, then the photo is revealed.
 5. The sand is fully deterministic (no randomness), so the same moves always give the same result.
-6. Undo, Hint (💡 shows the next move of a shortest solution) and Restart are always there. If a move leaves no way to finish the set, a toast says so and points at Undo. The win screen says how many moves it took; matching par (the sum of each set's shortest solution) adds a gold PAR seal. Being over par is never shown as a failure.
+6. Undo, Hint and Restart are always available. A hint can retrace a detour if the solver runs out of time. The win screen says how many moves it took; matching par (the sum of each set's shortest solution) adds a gold PAR seal. Being over par is never shown as a failure.
 
 **How sets are built** (while playing, in a Web Worker, from the sand as it really is):
 1. Pick 3 to 6 bucket colours from what rests on or just above the floor.
 2. Pack those buckets plus gift boxes into the grid with a few empty cells. Nothing may start out draining.
-3. Play the set forward: route each bucket, in an order the sand allows, by the fewest drags to a spot where it drains, then let the sand settle. Each bucket's number becomes what it drained, so every set is solvable by construction.
+3. Play the set forward: route each bucket, in an order the sand allows, by the fewest drags to a spot where it drains, then let the sand settle. Each bucket's number becomes what it drained, reserving enough of each colour for every possible order. Fix gates at the collection points. Any detour can be reversed with the surviving pieces and the original route replayed, skipping cleared buckets.
 4. An A* solver (fewest drags) measures the real par. Many candidates are tried and the best is kept: par within the level's range, many different pieces used, gift boxes in the way, and plenty of sand cleared.
 
 **Ideas for later:** a fixed piece that can't move; buckets that need two separate runs; frozen sand that only flows once a neighbour colour is cleared.
