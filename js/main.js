@@ -5,6 +5,8 @@ import { loadSource, imageToGrid, gridCanvas } from './convert.js';
 import { SpoolGame, knitCanvas } from './spool.js';
 import { FrostGame } from './frost.js';
 import { SandGame } from './sand.js';
+import { CatchGame } from './catch-game.js';
+import { SweepGame } from './sweep-game.js';
 import { Snow, drawCover, clamp } from './util.js';
 
 const app = document.getElementById('app');
@@ -27,12 +29,16 @@ function prepare(i) {
   return cache.get(i);
 }
 
+// Matching drawn arrows for the toolbar: the font's ↶ and ↻ glyphs sit at different heights.
+const ARROW = (flip) => `<svg viewBox="0 0 24 24" width="22" height="22" style="display:block;margin:auto${flip ? ';transform:scaleX(-1)' : ''}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4v4.5h-4.5"/></svg>`;
+
 function h(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v == null) continue;
     if (k === 'class') e.className = v;
     else if (k === 'text') e.textContent = v;
+    else if (k === 'html') e.innerHTML = v;
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else e.setAttribute(k, v);
   }
@@ -68,7 +74,7 @@ function showMap() {
   LEVELS.forEach((L, i) => {
     const done = isDone(i), open = isOpen(i), last = i === LEVELS.length - 1;
     const thumb = h('canvas', { class: 'thumb', width: 144, height: 144 });
-    const kind = L.game === 'spool' ? 'Yarn' : L.game === 'frost' ? 'Frost Pop' : 'Sand';
+    const kind = L.game === 'spool' ? 'Yarn' : L.game === 'frost' ? 'Frost Pop' : L.game === 'catch' ? 'Sand' : L.game === 'sweep' ? 'Sweep' : 'Sand (old)';
     const status = done ? 'Done' : open ? 'Play' : 'Locked';
     list.append(h('button', {
       class: `node${done ? ' done' : ''}${open ? '' : ' locked'}`,
@@ -122,8 +128,8 @@ async function startLevel(i) {
       h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
       h('div', { class: 'bar-title' }, h('div', { text: `${i + 1}. ${L.title || 'Level ' + (i + 1)}` }), moves),
       L.game === 'sand' ? h('button', { class: 'icon', text: '💡', 'aria-label': 'Hint', onclick: () => game?.hint() }) : null,
-      L.game === 'sand' ? h('button', { class: 'icon', text: '↶', 'aria-label': 'Undo', onclick: () => game?.undo() }) : null,
-      h('button', { class: 'icon', text: '↻', 'aria-label': 'Restart', onclick: () => run() })),
+      L.game === 'sand' || L.game === 'catch' || L.game === 'sweep' ? h('button', { class: 'icon', html: ARROW(true), 'aria-label': 'Undo', onclick: () => { stage.querySelector('.overlay')?.remove(); game?.undo(); } }) : null,
+      h('button', { class: 'icon', html: ARROW(false), 'aria-label': 'Restart', onclick: () => run() })),
     stage);
   app.append(scr);
   const { grid } = await prepare(i);
@@ -132,10 +138,10 @@ async function startLevel(i) {
     game?.destroy();
     stage.querySelector('.overlay')?.remove();
     moves.textContent = '';
-    const Game = L.game === 'spool' ? SpoolGame : L.game === 'frost' ? FrostGame : SandGame;
+    const Game = { spool: SpoolGame, frost: FrostGame, catch: CatchGame, sweep: SweepGame }[L.game] || SandGame;
     game = new Game(stage, grid, L.difficulty || {}, {
       onWin: () => { progress.done[i] = true; save(); showReveal(i); },
-      onLose: () => showLose(stage, run, L.game),
+      onLose: (why) => showLose(stage, run, L.game, why),
       onMoves: (m) => (moves.textContent = `${m} move${m === 1 ? '' : 's'}`),
     }, seed);
     window.__game = game; // handy for debugging in the console
@@ -143,7 +149,17 @@ async function startLevel(i) {
   run();
 }
 
-function showLose(stage, retry, kind) {
+function showLose(stage, retry, kind, why) {
+  if (kind === 'catch' || kind === 'sweep') {
+    const ov = h('div', { class: 'overlay' },
+      h('div', { class: 'card' },
+        h('h2', { text: 'Stuck!' }),
+        h('p', { text: why }),
+        h('button', { class: 'btn', text: kind === 'sweep' ? 'Undo last sweep' : 'Undo last pail', onclick: () => { ov.remove(); game?.undo(); } }),
+        h('button', { class: 'link', text: 'Start over', onclick: retry })));
+    stage.append(ov);
+    return;
+  }
   stage.append(h('div', { class: 'overlay' },
     h('div', { class: 'card' },
       h('h2', { text: kind === 'frost' ? 'Out of moves!' : 'Out of room!' }),

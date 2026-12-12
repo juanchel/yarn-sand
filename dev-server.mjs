@@ -22,4 +22,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(8123, () => console.log('Serving on http://localhost:8123'));
+}).listen(+process.env.PORT || 8123, () => console.log(`Serving on http://localhost:${+process.env.PORT || 8123}`));

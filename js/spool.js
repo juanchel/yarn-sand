@@ -428,10 +428,16 @@ export class SpoolGame {
     });
 
     const depth = Math.max(...this.cols.map((c) => c.length));
-    for (let l = 0, tries = 0; l < (diff.links ?? 0) && tries < 200; tries++) {
-      const d = Math.floor(rng() * depth), c = Math.floor(rng() * (COLS - 1));
-      const a = this.cols[c][d], b = this.cols[c + 1][d];
-      if (a && b && !a.link && !b.link) { a.link = b; b.link = a; l++; }
+    // A linked pair is two neighbours in the drawer: side by side, diagonally below, or one
+    // right behind the other. Whichever reaches the front first can be tapped, and its thread
+    // pulls the partner out of the drawer with it, wherever that one sits.
+    const NEAR = [[1, 0], [-1, 0], [1, 1], [-1, 1], [0, 1]];
+    for (let l = 0, tries = 0; l < (diff.links ?? 0) && tries < 300; tries++) {
+      const d = Math.floor(rng() * depth), c = Math.floor(rng() * COLS);
+      const [dc, dd] = NEAR[Math.floor(rng() * NEAR.length)];
+      const a = this.cols[c][d], b = this.cols[c + dc]?.[d + dd];
+      if (!a || !b || a.link || b.link || a.hidden || b.hidden) continue;
+      a.link = b; b.link = a; l++;
     }
     for (let h = 0, tries = 0; h < (diff.hidden ?? 0) && tries < 200; tries++) {
       const d = 1 + Math.floor(rng() * (depth - 1)), c = Math.floor(rng() * COLS);
@@ -574,7 +580,7 @@ export class SpoolGame {
   }
 
   onTrack() { return this.riders.reduce((a, r) => a + r.spools.length, 0); }
-  gap() { return this.rr * 2.4; }
+  gap() { return this.rr * 3.3; }   // between linked spools riding together
 
   // ---- Input ----
 
@@ -608,19 +614,21 @@ export class SpoolGame {
   fromSupply(c) {
     const s = this.cols[c][0];
     const group = [s];
-    if (s.link) {
-      if (!this.cols.some((col) => col[0] === s.link)) { s.shake = s.link.shake = 0.4; vibrate(30); return; }
-      group.push(s.link);
-    }
-    const from = group.map((g) => this.supplyPos(this.cols.findIndex((col) => col[0] === g), 0));
+    if (s.link) group.push(s.link); // comes along from wherever it sits in the drawer
+    const where = (g) => { const ci = this.cols.findIndex((col) => col.includes(g)); return [ci, this.cols[ci].indexOf(g)]; };
+    const from = group.map((g) => this.supplyPos(...where(g)));
     if (!this.launch(group, from)) return;
-    for (const g of group) {
-      const ci = this.cols.findIndex((col) => col[0] === g);
-      const col = this.cols[ci];
-      col.shift();
+    const touched = new Set(group.map((g) => where(g)[0]));
+    const before = new Map([...touched].map((ci) => [ci, this.cols[ci].slice()]));
+    for (const g of group) { const [ci, d] = where(g); this.cols[ci].splice(d, 1); }
+    for (const ci of touched) {
+      const col = this.cols[ci], old = before.get(ci);
       if (col[0]) col[0].hidden = false;
-      // everything behind slides forward one place
-      col.slice(0, 3).forEach((o, d) => { o.fly = { ...this.supplyPos(ci, d + 1), t: 0, dur: 0.24, flat: true }; });
+      // whatever was behind a removed spool slides forward into its place
+      col.slice(0, 3).forEach((o, d) => {
+        const d0 = old.indexOf(o);
+        if (d0 !== d) o.fly = { ...this.supplyPos(ci, Math.min(3, d0)), t: 0, dur: 0.24, flat: true };
+      });
     }
   }
 
@@ -667,7 +675,7 @@ export class SpoolGame {
     let ahead = Infinity; // tail of the rider in front: never ride into it
     for (const r of [...this.riders]) {
       if (r.wait > 0) { r.wait -= dt; ahead = -Infinity; continue; }
-      r.s = Math.min(r.s + speed * dt, Math.max(r.s, ahead - this.gap()));
+      r.s = Math.min(r.s + speed * dt, Math.max(r.s, ahead - this.rr * 2.4));
       ahead = r.s - (r.spools.length - 1) * this.gap();
       for (const s of r.spools) s.spin += dt * 1.2;
       while (r.k < last && this.fireAt(r.k) <= r.s && r.spools.length) this.fire(r, r.k++);
@@ -691,13 +699,17 @@ export class SpoolGame {
       const tx = this.px + ((i % N) + 0.5) * this.c, ty = this.py + (Math.floor(i / N) + 0.5) * this.c;
       this.fx.push({ k: 'shot', from: at, r, n, s, x: tx, y: ty, i, v: s.color, col: this.pal[s.color], t: 0, life: 0.34,
         hit: false, sag: (this.rng() - 0.5) * 18 });
-      if (s.ammo === 0) {
-        this.spawnDone(at, s, this.onTrack() - 1);
-        if (s.link) s.link.link = null;
-        vibrate(12);
-      }
     });
-    r.spools = r.spools.filter((s) => s.ammo > 0);
+    // An empty spool leaves the rail, but a linked one waits for its partner: they go together.
+    const done = r.spools.filter((s) => s.ammo === 0 && !(s.link && r.spools.includes(s.link) && s.link.ammo > 0));
+    if (done.length) {
+      for (const s of done) {
+        this.spawnDone(this.pose(r.s - r.spools.indexOf(s) * this.gap()), s, this.onTrack() - 1);
+        s.link = null;
+      }
+      r.spools = r.spools.filter((s) => !done.includes(s));
+      vibrate(12);
+    }
     if (this.remaining === 0 && this.state === 'play') this.win();
   }
 
@@ -1162,8 +1174,20 @@ export class SpoolGame {
     for (let d = 2; d >= 0; d--) {
       for (let c = 0; c < COLS; c++) {
         const s = this.cols[c][d];
-        if (s?.link && this.cols[c + 1]?.[d] === s.link) {
-          strand(ctx, this.supplyPos(c, d), this.supplyPos(c + 1, d), CREAM, d ? 2.5 : 3.5, -8);
+        if (!s?.link) continue;
+        const c2 = this.cols.findIndex((col) => col.includes(s.link));
+        const d2 = c2 < 0 ? -1 : this.cols[c2].indexOf(s.link);
+        const a = this.supplyPos(c, d);
+        if (c2 === c) continue; // one right behind the other: drawn on top, after the spools
+        if (d2 >= 0 && d2 < 3) {
+          // draw each pair once, from its deeper end so the thread sits behind the nearer spools
+          if (d2 > d || (d2 === d && c2 < c)) continue;
+          const b = this.supplyPos(c2, d2);
+          strand(ctx, a, b, CREAM, d ? 2.5 : 3.5, -8 - Math.abs(c2 - c) * 6);
+        } else if (c2 >= 0) {
+          // partner is buried deeper in its column: the thread trails off towards it
+          const b = { x: lerp(a.x, this.colX[c2], 0.45), y: this.supplyPos(c2, 2).y + this.R * 1.1 };
+          strand(ctx, a, b, CREAM, d ? 2.5 : 3.5, -6, 0, 1, 0.75);
         }
       }
       for (let c = 0; c < COLS; c++) {
@@ -1175,6 +1199,15 @@ export class SpoolGame {
         const bob = d === 0 && !s.fly ? Math.sin(this.time * 2 + c * 1.3) * 1.5 : 0;
         drawSpoolTop(ctx, p.x + this.shakeX(s, dt), p.y + bob, R * SIZE[d], hidden ? null : this.pal[s.color],
           hidden ? '?' : s.ammo, { scale: p.sc, fill: 0 });
+      }
+    }
+    // a spool tied to the one right behind it: a loop of thread over both, bowing out to the side
+    for (let c = 0; c < COLS; c++) {
+      const s = this.cols[c][0], t = this.cols[c][1];
+      for (const [x, y, d] of [[s, t, 0], [t, this.cols[c][2], 1]]) {
+        if (!x?.link || x.link !== y) continue;
+        const a = this.supplyPos(c, d), b = this.supplyPos(c, d + 1);
+        strand(ctx, { x: a.x + this.R * 0.55, y: a.y + this.R * 0.2 }, { x: b.x + this.R * 0.45, y: b.y }, CREAM, 3, -this.R * 0.9);
       }
     }
   }

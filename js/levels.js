@@ -5,7 +5,14 @@
 //
 // Spool Loop difficulty:   spoolSize [min, max] ammo, links (pairs), hidden ("?" spools),
 //                          shuffle (how out-of-order spools come), slots (waiting slots), lapTime (seconds)
-// Sand Buckets difficulty: waves (how many puzzle sets), gridW, gridH (bucket grid), empty (free
+// Sand Catch difficulty:   slots (open pails, default 4), tweaks (how many pails get merged or
+//                          offered early, i.e. harder; default 6), maxCap (biggest pail), spread,
+//                          lapTime (seconds per belt lap, 5.5), sandSpeed (sand steps per second, 21),
+//                          reach (columns either side of a pail it catches from, 2)
+// Color Sweep difficulty:  slack (spare brushes on top of the tightest route found, default 0),
+//                          tries (how hard the deal maker looks for a short route, 300).
+//                          Keep size small (16-24): every pixel is a lane cell.
+// Sand Buckets difficulty (old, unused): waves (how many puzzle sets), gridW, gridH (bucket grid), empty (free
 //                          cells to slide into), buckets [min, max] per set, par [min, max] drags
 //                          wanted for the first set (+1 each later set), spread (how flat sand slumps)
 
@@ -24,14 +31,24 @@ export const LEVELS = [
   },
   {
     title: 'Deck the halls',
-    game: 'frost',
+    game: 'catch',
     photo: 'dummy:tree',
     size: 32,
-    colors: 4,
-    seed: 10,
+    colors: 5,
+    seed: 3,
     note: 'Placeholder note: a memory about this photo goes here.',
-    difficulty: { side: 6, hues: 4, moves: 22 },
+    difficulty: { slots: 4, tweaks: 5 },
   },
+  {
+    title: 'Snowed in',
+    game: 'sweep',
+    photo: 'dummy:snowman',
+    size: 16,
+    colors: 4,
+    note: 'Placeholder note: a memory about this photo goes here.',
+    difficulty: {},
+  },
+
   {
     title: 'Home',
     game: 'spool',
@@ -43,14 +60,24 @@ export const LEVELS = [
   },
   {
     title: 'Grumpy',
-    game: 'frost',
+    game: 'catch',
     photo: 'dummy:cat',
-    size: 40,
+    size: 32,
     colors: 5,
     note: 'Placeholder note: a memory about this photo goes here.',
     seed: 1,
-    difficulty: { side: 7, hues: 4, moves: 23 },
+    difficulty: { slots: 4, tweaks: 8 },
   },
+  {
+    title: 'Fetch!',
+    game: 'sweep',
+    photo: 'dummy:dog',
+    size: 20,
+    colors: 5,
+    note: 'Placeholder note: a memory about this photo goes here.',
+    difficulty: {},
+  },
+
   {
     title: 'Snow day',
     game: 'spool',

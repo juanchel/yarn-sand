@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["dev-server.mjs"],
       "port": 8123
+    },
+    {
+      "name": "game-alt",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["dev-server.mjs"],
+      "port": 8124
     }
   ]
 }

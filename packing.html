@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color Packing · Playtest</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1d2329;color:#fff;font:15px system-ui;user-select:none;-webkit-tap-highlight-color:transparent}
+main{max-width:460px;padding:8px 10px;margin:auto}
+nav{display:flex;gap:6px;margin:4px 0}
+button,select,label.btn{font:inherit;font-weight:600;flex:1;min-width:0;background:#3a4753;border:0;color:#fff;padding:9px 3px;border-radius:6px;cursor:pointer;text-align:center}
+#stats{text-align:center;font-weight:650;color:#ffdb88;margin:6px 0}
+canvas{display:block;width:min(100%, max(220px, 100dvh - 420px));aspect-ratio:1;margin:auto;background:#111;border-radius:3px;touch-action:manipulation}
+h3{margin:8px 0 4px;font-size:11px;font-weight:600;color:#9fb0bd;text-transform:uppercase;letter-spacing:.06em;text-align:center}
+#open{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.box{height:54px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:20px;border:3px solid rgba(0,0,0,.3);position:relative}
+.box small{position:absolute;top:3px;left:7px;font-size:10px;font-weight:600;opacity:.85}
+#queue{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;min-height:26px}
+#queue i{width:30px;height:24px;border-radius:5px;font-style:normal;font-size:11px;font-weight:700;display:grid;place-items:center;opacity:.8}
+#tray{display:flex;gap:2px;height:22px;background:#2a333b;border-radius:6px;padding:3px;margin:auto}
+#tray i{flex:1;border-radius:3px;background:#3a4753}
+#msg{min-height:2.6em;text-align:center;color:#bbe1f3;margin:6px 0;line-height:1.3}
+#msg.bad{color:#ffb3a7}
+#msg.good{color:#b6f5b0;font-weight:700}
+</style>
+<main>
+<nav><select id="level" aria-label="Picture"></select><select id="size" aria-label="Grid size"><option value="10">10×10</option><option value="12" selected>12×12</option><option value="14">14×14</option><option value="16">16×16</option></select><select id="block" aria-label="Piece size"><option value="3">Pieces 3</option><option value="4" selected>Pieces 4</option><option value="6">Pieces 6</option><option value="99">Whole</option></select><select id="tray-size" aria-label="Tray"><option value="4">Tray 4</option><option value="8" selected>Tray 8</option><option value="12">Tray 12</option></select><label class="btn">Photo<input type="file" id="file" hidden accept="image/*"></label></nav>
+<nav><button id="undo">Undo</button><button id="restart">Restart</button><button id="hint">Hint</button><button id="deal">New deal</button></nav>
+<p id="stats"></p>
+<canvas width="480" height="480"></canvas>
+<h3>Open boxes</h3><div id="open"></div>
+<h3>Coming up</h3><div id="queue"></div>
+<h3 id="tray-label">Tray</h3><div id="tray"></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script type="module" src="./js/packing.js"></script>

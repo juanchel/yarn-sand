@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color Sweep · Playtest</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1d2329;color:#fff;font:15px system-ui;user-select:none;-webkit-tap-highlight-color:transparent}
+main{max-width:460px;padding:8px 10px;margin:auto}
+nav{display:flex;gap:6px;margin:4px 0}
+button,select,label.btn{font:inherit;font-weight:600;flex:1;min-width:0;background:#3a4753;border:0;color:#fff;padding:9px 3px;border-radius:6px;cursor:pointer;text-align:center}
+button:disabled{opacity:.4;cursor:default}
+#stats{text-align:center;font-weight:650;color:#ffdb88;margin:6px 0}
+#board{display:grid;grid-template-columns:34px 1fr 34px;grid-template-rows:34px auto 34px;gap:4px;width:min(100%, calc(100dvh - 330px));min-width:240px;margin:auto}
+#board canvas{grid-area:2/2;width:100%;aspect-ratio:1;display:block;background:#111;image-rendering:pixelated;border-radius:3px}
+.edge{padding:0;font-size:13px;font-weight:800;display:grid;place-items:center;background:#2f3a44}
+.edge.on{background:#4d6070}
+.edge.pick{outline:3px solid #ffdb88;background:#5c4f2a}
+#e0{grid-area:1/2}#e1{grid-area:3/2}#e2{grid-area:2/1}#e3{grid-area:2/3}
+.corner{visibility:hidden}
+#rollers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0 4px}
+.r{height:52px;border-radius:9px;display:grid;place-items:center;font-weight:800;font-size:18px;border:3px solid transparent;padding:0}
+.r.sel{border-color:#fff;transform:translateY(-3px)}
+.r small{display:block;font-size:10px;font-weight:600;opacity:.85}
+#msg{min-height:2.6em;text-align:center;color:#bbe1f3;margin:6px 0;line-height:1.3}
+#msg.bad{color:#ffb3a7}
+#msg.good{color:#b6f5b0;font-weight:700}
+</style>
+<main>
+<nav><select id="level" aria-label="Level"></select><select id="size" aria-label="Grid size"><option value="12">12×12</option><option value="16" selected>16×16</option><option value="20">20×20</option><option value="24">24×24</option></select><label class="btn">My photo<input type="file" id="file" hidden accept="image/*"></label></nav>
+<nav><button id="undo">Undo</button><button id="restart">Restart</button><button id="hint">Hint</button><button id="deal">New deal</button></nav>
+<p id="stats"></p>
+<div id="board">
+  <button class="edge" id="e0" data-d="0"></button>
+  <button class="edge" id="e2" data-d="2"></button>
+  <canvas width="480" height="480"></canvas>
+  <button class="edge" id="e3" data-d="3"></button>
+  <button class="edge" id="e1" data-d="1"></button>
+</div>
+<div id="rollers"></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script type="module" src="./js/sweep.js"></script>
