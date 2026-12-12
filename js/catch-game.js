@@ -76,8 +76,20 @@ export class CatchGame {
     this.tps = diff.sandSpeed ?? 21;
     const slots = diff.slots ?? 4;
     const lap = Math.max(slots * 8, Math.round((this.tps * (diff.lapTime ?? 5.5)) / slots) * slots);
-    this.opts = { slots, spread: diff.spread ?? 1, tones: seed || 1, lap, reach: diff.reach ?? 2, rate: diff.catchRate ?? 1 };
-    this.deal = C.makeDeal(grid, { seed, slots, spread: this.opts.spread, lap, reach: this.opts.reach, rate: this.opts.rate, tweaks: diff.tweaks ?? 6, maxCap: diff.maxCap });
+    // a pail starts catching a moment after it lands on the belt, not the instant it is tapped
+    const delay = Math.ceil((FLY + 0.04) * this.tps);
+    this.opts = { slots, spread: diff.spread ?? 1, tones: seed || 1, lap, reach: diff.reach ?? 2, rate: diff.catchRate ?? 1, delay };
+    // rocks: re-rolled in the rare case a layout leaves sand that can never drain
+    for (let t = 0; ; t++) {
+      let g = diff.rocks ? C.addRocks(grid, { rocks: diff.rocks, seed: seed + t * 7 }) : grid;
+      if (diff.wet) g = C.addWet(g, { wet: diff.wet, seed: seed + t * 7 });
+      try {
+        this.deal = C.makeDeal(g, { seed, slots, spread: this.opts.spread, lap, reach: this.opts.reach, rate: this.opts.rate, delay,
+          tweaks: diff.tweaks ?? 6, maxCap: diff.maxCap });
+        grid = g;
+        break;
+      } catch (e) { if (t > 10) throw e; }
+    }
     this.s = C.create(grid, this.deal, this.opts);
     this.total = C.remaining(this.s);
     this.history = [];
@@ -156,6 +168,28 @@ export class CatchGame {
       g.fillRect(0, 0, u, u);
       return c;
     }));
+    // wet sand: the same colour, darker and glossy, with a few bright glints
+    this.wetSprites = this.sprites.map((row, ci) => row.map((src) => {
+      const c = canvasOf(u, u), g = c.getContext('2d');
+      g.drawImage(src, 0, 0);
+      g.fillStyle = 'rgba(20,10,30,0.22)'; g.fillRect(0, 0, u, u);
+      // a glossy sheen across the top
+      const sh = g.createLinearGradient(0, 0, u, u);
+      sh.addColorStop(0, 'rgba(200,230,255,0.28)'); sh.addColorStop(0.5, 'rgba(200,230,255,0)');
+      g.fillStyle = sh; g.fillRect(0, 0, u, u);
+      for (let i = 0; i < Math.max(2, u * u * 0.05); i++) { g.fillStyle = 'rgba(235,248,255,0.8)'; g.fillRect(Math.floor(rng() * u), Math.floor(rng() * u), 1, 1); }
+      return c;
+    }));
+    // a grey rock with a lit top
+    this.rockSprite = (() => {
+      const c = canvasOf(u, u), g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, u);
+      gr.addColorStop(0, '#a49c92'); gr.addColorStop(0.35, '#7a726a'); gr.addColorStop(1, '#4a443f');
+      g.fillStyle = gr; g.fillRect(0, 0, u, u);
+      for (let i = 0; i < u * u * 0.12; i++) { g.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.12)'; g.fillRect(Math.floor(rng() * u), Math.floor(rng() * u), 1, 1); }
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, u, Math.max(1, u * 0.18));
+      return c;
+    })();
     // sand tiles to fill pails and the progress tube
     const m = new DOMMatrix([1 / dpr, 0, 0, 1 / dpr, 0, 0]);
     this.tiles = this.pal.map((_, ci) => {
@@ -194,14 +228,31 @@ export class CatchGame {
       for (let x = 0; x < N; x++) {
         const v = a[y * N + x];
         if (v === EMPTY) continue;
+        if (v === C.ROCK) { g.drawImage(this.rockSprite, e[x], y0, e[x + 1] - e[x], hh); continue; }
+        if (v & C.WET) { g.drawImage(this.wetSprites[v & 15][(v >> 4) & 3], e[x], y0, e[x + 1] - e[x], hh); continue; }
         g.drawImage(this.sprites[v & 15][(v >> 4) & 3], e[x], y0, e[x + 1] - e[x], hh);
+      }
+    }
+    // wet clumps get an outline: lit along the top and left, shaded along the bottom and right
+    const wet = (k) => k >= 0 && k < N * N && a[k] !== EMPTY && a[k] !== C.ROCK && (a[k] & C.WET);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const k = y * N + x;
+        if (!wet(k)) continue;
+        const x0 = e[x], x1 = e[x + 1], y0 = e[y], y1 = e[y + 1], t = Math.max(1, (x1 - x0) * 0.2);
+        g.fillStyle = 'rgba(210,235,255,0.55)';
+        if (!wet(k - N)) g.fillRect(x0, y0, x1 - x0, t);
+        if (x === 0 || !wet(k - 1)) g.fillRect(x0, y0, t, y1 - y0);
+        g.fillStyle = 'rgba(10,5,20,0.6)';
+        if (!wet(k + N)) g.fillRect(x0, y1 - t, x1 - x0, t);
+        if (x === N - 1 || !wet(k + 1)) g.fillRect(x1 - t, y0, t, y1 - y0);
       }
     }
     // a bright lip wherever sand meets the air
     g.fillStyle = 'rgba(255,250,235,0.3)';
     for (let y = 1; y < N; y++) {
       for (let x = 0; x < N; x++) {
-        if (a[y * N + x] === EMPTY || a[(y - 1) * N + x] !== EMPTY) continue;
+        if (a[y * N + x] === EMPTY || a[y * N + x] === C.ROCK || a[(y - 1) * N + x] !== EMPTY) continue;
         g.fillRect(e[x], e[y], e[x + 1] - e[x], Math.max(1, (e[y + 1] - e[y]) * 0.22));
       }
     }
@@ -577,6 +628,20 @@ export class CatchGame {
   }
 
   drawPail(x, y, r, color, o = {}) {
+    if (o.dim && !this.dimming) {
+      // Draw a shaded pail on a scratch canvas first, so the shade never spills onto the
+      // tray or pails behind it.
+      const real = this.cv, dpr = real.dpr || 1, S = Math.ceil(r * 3.4 * (o.scale ?? 1));
+      const c = (this.dimCanvas ||= canvasOf(1, 1));
+      if (c.width < S * dpr) { c.width = c.height = Math.ceil(S * dpr); }
+      const g = c.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.cv = Object.create(real, { ctx: { value: g } });
+      this.dimming = true;
+      try { this.drawPail(S / 2, S / 2, r, color, o); } finally { this.cv = real; this.dimming = false; }
+      real.ctx.drawImage(c, 0, 0, S * dpr, S * dpr, x - S / 2, y - S / 2, S, S);
+      return;
+    }
     const { ctx } = this.cv;
     const col = color == null ? [120, 110, 100] : this.pal[color];
     ctx.save();
@@ -641,6 +706,7 @@ export class CatchGame {
       ctx.fillText(o.label, 0, r * 0.22);
     }
     if (o.dim) {
+      // shade only the pail: it was drawn on its own little canvas (see the top of drawPail)
       ctx.globalCompositeOperation = 'source-atop';
       ctx.fillStyle = `rgba(30,15,20,${o.dim})`;
       ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
@@ -667,54 +733,67 @@ export class CatchGame {
     return Math.sin(o.shake * 60) * 5;
   }
 
-  // The pail supply: a wooden box lined with felt, four columns, three visible deep.
+  // The pail supply: a small wooden shelf seen from three-quarters above, three shelves deep.
+  // Each shelf shows its top and front edge; the row nearest the belt is the one you can take.
   drawSupply(dt) {
     const { ctx } = this.cv;
     const { R, colW } = this;
     const x0 = this.colX[0] - colW / 2 - 4, x1 = this.colX[3] + colW / 2 + 4;
-    const y0 = this.supY - R * 1.6, y1 = this.supplyPos(0, 2).y + R * 0.9 + 14;
-    const w = x1 - x0, h = y1 - y0;
+    const plank = (d) => {
+      const r = R * SIZE[d], D = r * 0.62 + 6, top = this.supplyPos(0, d).y + r * 0.9 - D * 0.55;
+      return { top, D, F: 8, r };
+    };
+    const last = plank(2), y0 = this.supY - R * 1.75, y1 = last.top + last.D + last.F + 6;
+    // shadow and the dark back of the cabinet
     ctx.fillStyle = 'rgba(15,5,3,0.45)';
-    roundRect(ctx, x0 + 2, y0 + 6, w, h, 20); ctx.fill();
-    wood(ctx, x0, y0, w, h, 20, 11);
-    const m = 8;
-    const felt = ctx.createLinearGradient(0, y0 + m, 0, y1 - m);
-    felt.addColorStop(0, '#3a2a40'); felt.addColorStop(1, '#2c2033');
-    ctx.fillStyle = felt;
-    roundRect(ctx, x0 + m, y0 + m, w - 2 * m, h - 2 * m, 14); ctx.fill();
-    ctx.save();
-    ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = 'rgba(255,240,215,0.4)';
-    ctx.lineWidth = 1.5;
-    roundRect(ctx, x0 + m + 5, y0 + m + 5, w - 2 * m - 10, h - 2 * m - 10, 10); ctx.stroke();
-    ctx.restore();
+    roundRect(ctx, x0 + 3, y0 + 7, x1 - x0, y1 - y0, 16); ctx.fill();
+    const back = ctx.createLinearGradient(0, y0, 0, y1);
+    back.addColorStop(0, '#2a170d'); back.addColorStop(1, '#3d2414');
+    ctx.fillStyle = back;
+    roundRect(ctx, x0, y0, x1 - x0, y1 - y0, 16); ctx.fill();
     const room = this.state === 'play' && this.s.slots.includes(null);
-    // sockets, the front ones glowing when a tap would do something
+    const ix0 = x0 + 10, ix1 = x1 - 10;
+    // rows top to bottom, so each shelf's pails stand in front of the shelf behind
     for (let d = 0; d < 3; d++) {
+      const { top, D, F, r } = plank(d), inset = 7;
+      const g = ctx.createLinearGradient(0, top, 0, top + D);
+      g.addColorStop(0, '#7e5030'); g.addColorStop(1, '#c48a54');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(ix0 + inset, top); ctx.lineTo(ix1 - inset, top);
+      ctx.lineTo(ix1, top + D); ctx.lineTo(ix0, top + D); ctx.closePath(); ctx.fill();
+      // front edge, with a lit lip
+      ctx.fillStyle = '#6a3e20'; ctx.fillRect(ix0, top + D, ix1 - ix0, F);
+      ctx.fillStyle = 'rgba(255,225,180,0.35)'; ctx.fillRect(ix0, top + D, ix1 - ix0, 1.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(ix0, top + D + F, ix1 - ix0, 3);
       for (let c = 0; c < 4; c++) {
-        const p = this.supplyPos(c, d), r = R * SIZE[d];
-        const sy = p.y + r * 0.82, rx = r * 0.95, ry = rx * 0.32;
-        ctx.fillStyle = 'rgba(15,6,12,0.55)';
-        ctx.beginPath(); ctx.ellipse(p.x, sy, rx, ry, 0, 0, TAU); ctx.fill();
+        const p = this.supplyPos(c, d), sy = p.y + r * 0.9;
+        // a worn ring where each pail stands; the front ones glow when a tap would do something
+        ctx.fillStyle = 'rgba(40,18,6,0.35)';
+        ctx.beginPath(); ctx.ellipse(p.x, sy, r * 0.82, r * 0.24, 0, 0, TAU); ctx.fill();
         if (d === 0 && room && this.s.supply[c].length) {
-          ctx.strokeStyle = `rgba(255,214,140,${0.35 + 0.2 * Math.sin(this.time * 3 + c)})`;
+          ctx.strokeStyle = `rgba(255,214,140,${0.4 + 0.2 * Math.sin(this.time * 3 + c)})`;
           ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.ellipse(p.x, sy, rx * 1.1, ry * 1.2, 0, 0, TAU); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(p.x, sy, r * 1.02, r * 0.32, 0, 0, TAU); ctx.stroke();
         }
       }
-    }
-    for (let d = 2; d >= 0; d--) {
       for (let c = 0; c < 4; c++) {
         const b = this.s.supply[c][d];
         if (!b) continue;
         const home = this.supplyPos(c, d);
         const p = this.flyPos(b.id, home.x, home.y, dt);
         const bob = d === 0 && !this.vis.get(b.id)?.fly ? Math.sin(this.time * 2 + c * 1.3) * 1.5 : 0;
-        this.drawPail(p.x + this.shakeX(b.id, dt), p.y + bob, R * SIZE[d], b.color, {
+        this.drawPail(p.x + this.shakeX(b.id, dt), p.y + bob, r, b.color, {
           label: b.need, scale: p.sc, dim: d ? 0.18 * d : (room ? 0 : 0.25),
         });
       }
     }
+    // the cabinet's sides, seen a little from above
+    for (const x of [x0, x1 - 10]) {
+      wood(ctx, x, y0, 10, y1 - y0, 5, 7);
+      ctx.fillStyle = 'rgba(255,225,180,0.18)'; ctx.fillRect(x + 1, y0 + 4, 2, y1 - y0 - 8);
+    }
+    wood(ctx, x0, y0, x1 - x0, 9, 5, 5);
   }
 
   // A full pail: pop, flash, sparkles and "+N", then it spins up into the progress tube.

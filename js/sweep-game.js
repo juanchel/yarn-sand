@@ -26,9 +26,16 @@ export class SweepGame {
     this.N = grid.size;
     this.pal = grid.palette;
     this.names = colorNames(this.pal);
-    this.deal = S.makeDeal(grid, { seed, slack: diff.slack ?? 0, tries: diff.tries ?? 300 });
+    // stones and ice, re-rolled in the rare case stones wall some snow off from every edge
+    this.pic = grid;
+    for (let t = 0; ; t++) {
+      const g = diff.stones || diff.ice ? S.addObstacles(grid, { stones: diff.stones ?? 0, ice: diff.ice ?? 0, seed: seed + t * 101 }) : grid;
+      try { this.deal = S.makeDeal(g, { seed, slack: diff.slack ?? 0, tries: diff.tries ?? 300 }); grid = g; break; }
+      catch (e) { if (t > 20) throw e; }
+    }
     this.s = S.create(grid, this.deal);
     this.shown = this.s.a.slice(); // what is drawn: cells vanish as the bristles reach them
+    this.iceShown = this.s.ice.slice();
     this.total = S.remaining(this.s);
     this.history = [];
     this.fx = [];
@@ -86,20 +93,21 @@ export class SweepGame {
     const { N, P } = this;
     const u = Math.max(3, Math.ceil(this.cell * dpr));
     const rng = mulberry32(911);
-    // soft coloured snow: speckled, lit from the top left, a little rounded
+    // coloured snow: a powdery grain, a little variation from pixel to pixel, and a gentle
+    // light from the top left so each pixel is soft and slightly rounded
     this.sprites = this.pal.map((col) => [0, 1, 2, 3].map((t) => {
       const c = canvasOf(u, u), g = c.getContext('2d');
-      const base = shade(col, 0.92 + t * 0.04);
+      const base = shade(col, 0.95 + t * 0.025);
       g.fillStyle = rgb(base);
       g.fillRect(0, 0, u, u);
-      for (let i = 0; i < Math.round(u * u * 0.16); i++) {
-        g.fillStyle = rgb(shade(base, rng() < 0.6 ? 1.2 : 0.85), 0.55);
+      for (let i = 0; i < Math.round(u * u * 0.2); i++) {
+        g.fillStyle = rgb(shade(base, rng() < 0.55 ? 1.15 : 0.88), 0.45);
         g.fillRect(Math.floor(rng() * u), Math.floor(rng() * u), 1, 1);
       }
       const gr = g.createLinearGradient(0, 0, u, u);
-      gr.addColorStop(0, 'rgba(255,255,255,0.22)');
+      gr.addColorStop(0, 'rgba(255,255,255,0.11)');
       gr.addColorStop(0.5, 'rgba(255,255,255,0)');
-      gr.addColorStop(1, 'rgba(0,0,0,0.16)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.08)');
       g.fillStyle = gr;
       g.fillRect(0, 0, u, u);
       return c;
@@ -112,6 +120,28 @@ export class SweepGame {
       p.setTransform(m);
       return p;
     });
+    // a little grey rock, and a pane of frost to lay over iced snow
+    this.stoneSprite = [0, 1].map((t) => {
+      const c = canvasOf(u, u), g = c.getContext('2d');
+      g.fillStyle = '#2a2320'; g.fillRect(0, 0, u, u);
+      const gr = g.createRadialGradient(u * 0.35, u * 0.3, u * 0.05, u * 0.5, u * 0.5, u * 0.62);
+      gr.addColorStop(0, t ? '#b9b2a8' : '#aaa39a'); gr.addColorStop(1, t ? '#5e5750' : '#544d47');
+      g.fillStyle = gr;
+      g.beginPath(); g.ellipse(u / 2, u / 2, u * 0.46, u * 0.42, t * 0.5, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.beginPath(); g.ellipse(u * 0.36, u * 0.32, u * 0.14, u * 0.08, -0.5, 0, Math.PI * 2); g.fill();
+      return c;
+    });
+    this.iceSprite = (() => {
+      const c = canvasOf(u, u), g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, u, u);
+      gr.addColorStop(0, 'rgba(235,248,255,0.75)'); gr.addColorStop(0.55, 'rgba(180,220,250,0.45)'); gr.addColorStop(1, 'rgba(140,195,240,0.6)');
+      g.fillStyle = gr; g.fillRect(0, 0, u, u);
+      g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = Math.max(1, u * 0.08);
+      g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, u - g.lineWidth, u - g.lineWidth);
+      g.beginPath(); g.moveTo(u * 0.2, u * 0.25); g.lineTo(u * 0.45, u * 0.2); g.moveTo(u * 0.18, u * 0.4); g.lineTo(u * 0.28, u * 0.36); g.stroke();
+      return c;
+    })();
     this.tone = Uint8Array.from({ length: N * N }, () => Math.floor(rng() * 4));
     const D = P * dpr;
     this.edges = Float64Array.from({ length: N + 1 }, (_, i) => Math.round((i * D) / N));
@@ -150,16 +180,33 @@ export class SweepGame {
       for (let x = 0; x < N; x++) {
         const i = y * N + x, v = a[i];
         if (v === EMPTY) continue;
-        g.drawImage(this.sprites[v][this.tone[i]], e[x], e[y], e[x + 1] - e[x], e[y + 1] - e[y]);
+        const w = e[x + 1] - e[x], h = e[y + 1] - e[y];
+        if (v === S.STONE) { g.drawImage(this.stoneSprite[this.tone[i] & 1], e[x], e[y], w, h); continue; }
+        g.drawImage(this.sprites[v][this.tone[i]], e[x], e[y], w, h);
+        if (this.iceShown[i]) g.drawImage(this.iceSprite, e[x], e[y], w, h);
       }
     }
-    // a bright rim of snow wherever it meets the glass
-    g.fillStyle = 'rgba(255,255,255,0.28)';
+    const snow = (k) => a[k] !== EMPTY && a[k] !== S.STONE;
+    // a thin dark line where two different colours of snow meet
+    g.fillStyle = 'rgba(30,15,10,0.28)';
+    const lw = Math.max(1, Math.round(this.cv.dpr));
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const i = y * N + x;
-        if (a[i] === EMPTY || (y > 0 && a[i - N] !== EMPTY)) continue;
-        g.fillRect(e[x], e[y], e[x + 1] - e[x], Math.max(1, (e[y + 1] - e[y]) * 0.2));
+        if (!snow(i)) continue;
+        if (x < N - 1 && snow(i + 1) && a[i + 1] !== a[i]) g.fillRect(e[x + 1] - lw / 2, e[y], lw, e[y + 1] - e[y]);
+        if (y < N - 1 && snow(i + N) && a[i + N] !== a[i]) g.fillRect(e[x], e[y + 1] - lw / 2, e[x + 1] - e[x], lw);
+      }
+    }
+    // where snow meets the clear glass: a soft bright crest along the top, a soft shadow
+    // along the bottom, so drifts look like soft heaps rather than tiles
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const i = y * N + x;
+        if (!snow(i)) continue;
+        const w = e[x + 1] - e[x], h = e[y + 1] - e[y], t = Math.max(1, h * 0.18);
+        if (y > 0 && a[i - N] === EMPTY) { g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(e[x], e[y], w, t); }
+        if (y < N - 1 && a[i + N] === EMPTY) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(e[x], e[y + 1] - t, w, t); }
       }
     }
     this.dirty = false;
@@ -175,18 +222,19 @@ export class SweepGame {
 
   /** Where each lane's bristles stop, and which cells they sweep up on the way. */
   lanes(c, d) {
-    const { N } = this, a = this.s.a, stop = new Float32Array(N), cells = [];
+    const { N } = this, a = this.s.a, stop = new Float32Array(N), cells = [], crack = [];
     for (let i = 0; i < N; i++) {
       let t = 0;
       for (; t < N; t++) {
         const k = this.at(d, i, t), v = a[k];
         if (v === EMPTY) continue;
         if (v !== c) break;
+        if (this.s.ice[k]) { crack.push({ k, i, t }); break; } // bumps into the ice and cracks it
         cells.push({ k, i, t });
       }
       stop[i] = t;
     }
-    return { stop, cells, c, d, max: Math.max(...stop) };
+    return { stop, cells, crack, c, d, max: Math.max(...stop) };
   }
 
   // ---- Input ---------------------------------------------------------------------------
@@ -234,7 +282,7 @@ export class SweepGame {
     this.drag = null;
     if (g.d < 0) return;
     const { info } = g;
-    if (!info.cells.length) {
+    if (!info.cells.length && !info.crack.length) {
       this.back = { info, front: g.front, t: 0 };
       this.brushVis[this.sel].shake = 0.4;
       vibrate(25);
@@ -256,7 +304,7 @@ export class SweepGame {
   // ---- Moves -----------------------------------------------------------------------------
 
   sweep(info, front) {
-    this.history.push({ s: S.clone(this.s), shown: this.shown.slice(), segs: this.segs.map((g) => ({ ...g, at: 0 })), sel: this.sel });
+    this.history.push({ s: S.clone(this.s), shown: this.shown.slice(), iceShown: this.iceShown.slice(), segs: this.segs.map((g) => ({ ...g, at: 0 })), sel: this.sel });
     S.apply(this.s, info.c, info.d);
     vibrate(10);
     const dur = 0.2 + Math.max(0, info.max - front) * 0.022;
@@ -290,6 +338,10 @@ export class SweepGame {
       A.gone++;
       this.puff(cl.k, A.info.d, A.info.c);
     }
+    for (const cl of A.info.crack) {
+      if (!this.iceShown[cl.k] || A.front < cl.t - 0.05) continue;
+      this.crackIce(cl.k);
+    }
     if (k >= 1) {
       A.lift += dt;
       if (A.lift >= LIFT) this.endSweep();
@@ -302,6 +354,7 @@ export class SweepGame {
     for (const cl of A.info.cells) {
       if (this.shown[cl.k] !== EMPTY) { this.shown[cl.k] = EMPTY; this.puff(cl.k, A.info.d, A.info.c); }
     }
+    for (const cl of A.info.crack) if (this.iceShown[cl.k]) this.crackIce(cl.k);
     this.dirty = true;
     this.endSweep();
   }
@@ -310,6 +363,8 @@ export class SweepGame {
     const A = this.anim;
     this.anim = null;
     const { cells, c } = A.info, n = cells.length;
+    const st0 = S.status(this.s);
+    if (!n) { this.afterSweep(c, st0); return; } // only cracked ice
     // "+N" over the middle of what was swept, and a stream of snow up to the jar
     let sx = 0, sy = 0;
     for (const cl of cells) { const q = this.center(cl.k); sx += q.x; sy += q.y; }
@@ -321,7 +376,10 @@ export class SweepGame {
       this.fx.push({ k: 'mote', x: q.x, y: q.y, color: c, t: 0, delay: m * 0.025, life: 0.55, bend: (Math.random() - 0.5) * 80 });
     }
     this.segs.push({ color: c, n, at: this.time + 0.55 + motes * 0.025 });
-    const st = S.status(this.s);
+    this.afterSweep(c, S.status(this.s));
+  }
+
+  afterSweep(c, st) {
     if (!this.s.stock[c]) {
       this.brushVis[c].pop = 1;
       const next = this.s.stock.findIndex((x, j) => x && S.counts(this.s)[j]);
@@ -330,6 +388,19 @@ export class SweepGame {
     }
     if (st === 'won') this.win();
     else if (st === 'lost') this.lose();
+  }
+
+  // Ice cracks: the frost pane shatters into shards and the snow underneath is ready to sweep.
+  crackIce(k) {
+    this.iceShown[k] = 0;
+    this.dirty = true;
+    vibrate(8);
+    const q = this.center(k);
+    for (let n = 0; n < 7; n++) {
+      const a = (n / 7) * TAU + Math.random() * 0.5, sp = 60 + Math.random() * 120;
+      this.puffs.push({ x: q.x, y: q.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, t: 0, life: 0.5 + Math.random() * 0.2,
+        s: Math.max(2, this.cell * 0.35), shard: true, rot: Math.random() * TAU });
+    }
   }
 
   center(k) {
@@ -363,6 +434,7 @@ export class SweepGame {
     this.back = null;
     this.s = h.s;
     this.shown = h.shown;
+    this.iceShown = h.iceShown;
     this.segs = h.segs;
     this.sel = h.sel;
     this.state = 'play';
@@ -456,19 +528,43 @@ export class SweepGame {
     ctx.restore();
   }
 
-  // The picked brush's colour glints in the picture: a slow diagonal shine across it.
+  // The picked brush's colour in the picture: a soft diagonal glint crosses every one of its
+  // pixels at the same moment.
   drawShimmer() {
     if (this.sel < 0 || this.drag?.info || this.anim || this.state !== 'play') return;
     const { ctx } = this.cv;
-    const { px, py, cell, N } = this, c = this.sel, t = this.time * 2.4;
+    const { px, py, cell, N } = this, c = this.sel, a = this.shown;
+    const mine = (k) => a[k] === c;
     ctx.save();
-    for (let k = 0; k < this.shown.length; k++) {
-      if (this.shown[k] !== c) continue;
-      const x = k % N, y = (k / N) | 0;
-      const a = Math.max(0, Math.sin(t - (x + y) * 0.32)) ** 6 * 0.4;
-      if (a < 0.02) continue;
-      ctx.fillStyle = `rgba(255,252,240,${a})`;
-      ctx.fillRect(px + x * cell, py + y * cell, cell + 0.5, cell + 0.5);
+    // the glint: one cell-sized tile with a diagonal band, repeated over every picked pixel
+    const T = 2.4, k = (this.time % T) / 0.9; // the band crosses in 0.9 s, then rests
+    if (k < 1) {
+      const dpr = this.cv.dpr, w = Math.max(2, Math.round(cell * dpr));
+      const tile = (this.glint ||= canvasOf(w, w));
+      if (tile.width !== w) tile.width = tile.height = w;
+      const g = tile.getContext('2d');
+      g.clearRect(0, 0, w, w);
+      const pos = -0.4 + k * 1.8; // band centre, along the diagonal, in tile widths
+      const gr = g.createLinearGradient(0, 0, w, w);
+      const st = (v) => Math.min(1, Math.max(0, v));
+      // white light vanishes on white snow, so light colours get a pearly glint instead:
+      // pink into lavender into mint across the band, like the inside of a shell
+      const [r0, g0, b0] = this.pal[c], lum = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) / 255;
+      const m = Math.min(1, Math.max(0, (lum - 0.55) / 0.3));
+      const mix = (rgbPearl, f) => rgbPearl.map((v, i) => Math.round(v * m + [255, 252, 240][i] * (1 - m))).join(',') + ',' + f;
+      const peak = 0.14 + m * 0.24;
+      gr.addColorStop(st(pos - 0.3), `rgba(${mix([255, 200, 225], 0)})`);
+      gr.addColorStop(st(pos - 0.12), `rgba(${mix([255, 200, 225], peak * 0.8)})`);
+      gr.addColorStop(st(pos), `rgba(${mix([215, 205, 255], peak)})`);
+      gr.addColorStop(st(pos + 0.12), `rgba(${mix([185, 240, 230], peak * 0.8)})`);
+      gr.addColorStop(st(pos + 0.3), `rgba(${mix([185, 240, 230], 0)})`);
+      g.fillStyle = gr; g.fillRect(0, 0, w, w);
+      const pat = ctx.createPattern(tile, 'repeat');
+      pat.setTransform(new DOMMatrix([cell / w, 0, 0, cell / w, px, py]));
+      ctx.fillStyle = pat;
+      ctx.beginPath();
+      for (let i = 0; i < a.length; i++) if (mine(i)) ctx.rect(px + (i % N) * cell, py + ((i / N) | 0) * cell, cell, cell);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -479,7 +575,7 @@ export class SweepGame {
     if (!g || g.d < 0 || !g.info) return;
     const { ctx } = this.cv;
     const { px, py, P, cell } = this;
-    const take = new Set(g.info.cells.map((cl) => cl.k));
+    const take = new Set([...g.info.cells, ...g.info.crack].map((cl) => cl.k));
     ctx.save();
     ctx.fillStyle = 'rgba(10,14,24,0.35)';
     ctx.beginPath();
@@ -517,10 +613,10 @@ export class SweepGame {
     } else if (B) {
       B.t += 1 / 60;
       const k = clamp(B.t / 0.2, 0, 1);
-      this.drawBrush(B.info, new Float32Array(this.N).fill(B.front - ease(k) * 0.8), 1 - k, 0, !B.info.cells.length);
+      this.drawBrush(B.info, new Float32Array(this.N).fill(B.front - ease(k) * 0.8), 1 - k, 0, !B.info.cells.length && !B.info.crack.length);
       if (k >= 1) this.back = null;
     } else if (g && g.d >= 0 && g.info) {
-      const blocked = !g.info.cells.length;
+      const blocked = !g.info.cells.length && !g.info.crack.length;
       this.drawBrush(g.info, new Float32Array(this.N).fill(g.front), 1, 0, blocked);
     }
   }
@@ -593,6 +689,13 @@ export class SweepGame {
       p.vx *= 1 - dt * 3; p.vy = p.vy * (1 - dt * 3) + 260 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 4;
       const k = p.t / p.life, sz = p.s * (1 - k * 0.6);
+      if (p.shard) {
+        ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+        ctx.fillStyle = 'rgba(220,240,255,0.95)';
+        ctx.beginPath(); ctx.moveTo(-sz / 2, -sz / 3); ctx.lineTo(sz / 2, 0); ctx.lineTo(-sz / 3, sz / 2); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        return true;
+      }
       if (p.star) { star(ctx, p.x, p.y, sz, p.rot, `rgba(255,248,220,${1 - k})`); return true; }
       ctx.save();
       ctx.globalAlpha = 1 - k * k;
@@ -814,7 +917,7 @@ export class SweepGame {
     const k = clamp((this.time - this.winAt) / 1.2, 0, 1);
     if (!this.pixPic) {
       const c = canvasOf(this.N, this.N), g = c.getContext('2d'), img = g.createImageData(this.N, this.N);
-      this.grid.cells.forEach((v, i) => { if (v === EMPTY) return; const [r, gg, b] = this.pal[v]; img.data.set([r, gg, b, 255], i * 4); });
+      this.pic.cells.forEach((v, i) => { if (v === EMPTY) return; const [r, gg, b] = this.pal[v]; img.data.set([r, gg, b, 255], i * 4); });
       g.putImageData(img, 0, 0);
       this.pixPic = c;
     }

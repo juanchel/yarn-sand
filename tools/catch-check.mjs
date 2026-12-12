@@ -84,5 +84,62 @@ for (const [name, make] of Object.entries(BUILT)) {
   ok(c.filled.length === 3, 'pulling the pillar should finish blue, red and sky');
 }
 
+// Rocks: the deal still wins and the rocks stay put.
+{
+  const C = await import('../js/catch-core.js');
+  for (let seed = 1; seed <= 3; seed++) {
+    let grid, deal;
+    for (let t = 0; ; t++) {
+      grid = C.addRocks(BUILT.tutorial(), { rocks: 4, seed: seed + t * 7 });
+      try { deal = C.makeDeal(grid, { seed, slots: 4 }); break; } catch (e) { if (t > 10) throw e; }
+    }
+    const r = C.runAgent(grid, deal, { slots: 4 }, C.agents.witness(deal));
+    ok(r.result === 'won', `rocks seed ${seed} wins (${r.result})`);
+    ok(!r.errs.length, 'rocks audit: ' + r.errs[0]);
+    ok(grid.cells.some((v) => v === C.ROCK), 'rocks are in the picture');
+  }
+}
+
+// Wet sand: a clump hangs together until nothing is under it, then drops as one; deals still win.
+{
+  const C = await import('../js/catch-core.js');
+  const W = C.WET, E = C.EMPTY;
+  // 4x4: a 2x2 wet clump on top of one dry grain in column 1; column 2 under the clump is open
+  const cells = Uint8Array.from([
+    E, E, E, E,
+    E, 0 | W, 1 | W, E,
+    E, 2, E, E,
+    2, 2, 2, E,
+  ]);
+  const s = C.create({ size: 4, cells, palette: [[0, 0, 0], [1, 1, 1], [2, 2, 2]] }, null, { slots: 1 });
+  C.tick(s);
+  ok(s.a[5] === (0 | W) && s.a[6] === (1 | W), 'a wet clump resting on one grain stays whole');
+  s.a[9] = s.a[12] = s.a[13] = s.a[14] = E; // take the dry grains away
+  for (let i = 0; i < 4; i++) C.tick(s);
+  ok(s.a[13] === (0 | W) && s.a[14] === (1 | W), 'with nothing under it the clump drops as one to the floor');
+  for (let seed = 1; seed <= 3; seed++) {
+    const grid = C.addWet(BUILT.tutorial(), { wet: 3, seed });
+    ok(grid.cells.some((v) => v !== E && v !== C.ROCK && v & W), 'wet grains are in the picture');
+    const deal = C.makeDeal(grid, { seed, slots: 4 });
+    const r = C.runAgent(grid, deal, { slots: 4 }, C.agents.witness(deal));
+    ok(r.result === 'won', `wet seed ${seed} wins (${r.result})`);
+    ok(!r.errs.length, 'wet audit: ' + r.errs[0]);
+  }
+}
+
+// Landing delay: a pail catches nothing for its first few ticks, and deals still win.
+{
+  const C = await import('../js/catch-core.js');
+  for (let seed = 1; seed <= 2; seed++) {
+    const grid = BUILT.tutorial(), rules = { slots: 4, delay: 11 };
+    const deal = C.makeDeal(grid, { seed, ...rules });
+    ok(C.runAgent(grid, deal, rules, C.agents.witness(deal)).result === 'won', `delay seed ${seed} wins`);
+    const s = C.create(grid, deal, rules);
+    C.place(s, deal.witness[0]);
+    for (let i = 0; i < 11; i++) C.tick(s);
+    ok(s.delivered.every((n) => n === 0), 'no grains before the landing delay is up');
+  }
+}
+
 console.log(fails ? `${fails} FAILURES` : 'all checks passed', `(${Date.now() - t0} ms)`);
 process.exit(fails ? 1 : 0);

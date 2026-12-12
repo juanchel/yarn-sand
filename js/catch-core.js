@@ -7,13 +7,15 @@
 // above it. Removing grains lets the rest fall, which can bring new colours down to other
 // waiting pails: a cascade.
 //
+// Rocks (ROCK) sit in the picture, never fall and never drain; sand rests on them.
+//
 // Time runs in ticks. Each tick: every pail catches at most one grain per column in reach,
 // then the sand takes one gravity step, then the belt moves on.
 
 import { EMPTY, mulberry32 } from './util.js';
-import { makeWorld, gravity } from './sand-core.js';
+import { makeWorld, gravity, ROCK, WET } from './sand-core.js';
 
-export { EMPTY };
+export { EMPTY, ROCK, WET };
 
 // ---- State -----------------------------------------------------------------------------
 
@@ -26,17 +28,17 @@ export { EMPTY };
  * rate: most grains one pail catches per tick, from columns in reach picked at random.
  * The random picks come from a seed kept in the state, so the same taps replay the same way.
  */
-export function create(grid, deal, { slots = 4, spread = 1, tones = 0, lap = 180, reach = 2, rate = 1 } = {}) {
+export function create(grid, deal, { slots = 4, spread = 1, tones = 0, lap = 180, reach = 2, rate = 1, delay = 0 } = {}) {
   const N = grid.size, colors = grid.palette.length;
   const total = new Array(colors).fill(0);
-  for (const c of grid.cells) if (c !== EMPTY) total[c]++;
+  for (const c of grid.cells) if (c !== EMPTY && c !== ROCK) total[c & 15]++;
   const a = Uint8Array.from(grid.cells);
   if (tones) {
     const rng = mulberry32(tones);
-    for (let i = 0; i < a.length; i++) if (a[i] !== EMPTY) a[i] |= Math.floor(rng() * 4) << 4;
+    for (let i = 0; i < a.length; i++) if (a[i] !== EMPTY && a[i] !== ROCK) a[i] |= Math.floor(rng() * 4) << 4;
   }
   return {
-    N, w: makeWorld(N, 1, 1, spread), a, it: 0, t: 0, lap, reach, rate, moving: false, r: 0x5eed,
+    N, w: { ...makeWorld(N, 1, 1, spread), wet: grid.cells.some((c) => c !== EMPTY && c !== ROCK && c & WET) }, a, it: 0, t: 0, lap, reach, rate, delay, moving: false, r: 0x5eed,
     slots: new Array(slots).fill(null),
     supply: deal ? deal.columns.map((col) => col.map((b) => ({ ...b }))) : [],
     seq: 0, taps: 0, total, delivered: new Array(colors).fill(0),
@@ -52,11 +54,11 @@ export function clone(s) {
   };
 }
 
-export const remaining = (s) => { let n = 0; for (const c of s.a) if (c !== EMPTY) n++; return n; };
+export const remaining = (s) => { let n = 0; for (const c of s.a) if (c !== EMPTY && c !== ROCK) n++; return n; };
 
 export function floorColors(s) {
   const out = new Set(), row = (s.N - 1) * s.N;
-  for (let x = 0; x < s.N; x++) if (s.a[row + x] !== EMPTY) out.add(s.a[row + x] & 15);
+  for (let x = 0; x < s.N; x++) if (s.a[row + x] !== EMPTY && s.a[row + x] !== ROCK) out.add(s.a[row + x] & 15);
   return [...out];
 }
 
@@ -98,12 +100,14 @@ export function tick(s, onTx) {
   for (let k = 0; k < s.slots.length; k++) {
     const b = s.slots[k];
     if (!b) continue;
+    // a pail just set down waits a moment before it starts catching
+    if (b.wait > 0) { b.wait--; continue; }
     const cc = Math.floor(slotPos(s, k));
     // matching grains on the bottom row within reach; take up to `rate` of them at random
     const xs = [];
     for (let x = Math.max(0, cc - reach); x <= Math.min(N - 1, cc + reach); x++) {
       const v = s.a[row + x];
-      if (v !== EMPTY && (v & 15) === b.color) xs.push(x);
+      if (v !== EMPTY && v !== ROCK && (v & 15) === b.color) xs.push(x);
     }
     for (let n = 0; n < rate && xs.length; n++) {
       const x = xs.splice(Math.floor(rand(s) * xs.length), 1)[0];
@@ -149,7 +153,7 @@ export function place(s, col) {
   const k = freeSlot(s);
   if (k < 0 || !s.supply[col] || !s.supply[col].length) return -1;
   const b = s.supply[col].shift();
-  s.slots[k] = { ...b, cap: b.need, seq: s.seq++ };
+  s.slots[k] = { ...b, cap: b.need, seq: s.seq++, wait: s.delay || 0 };
   s.taps++;
   return k;
 }
@@ -171,7 +175,7 @@ export function status(s) {
 export function audit(s) {
   const errs = [], colors = s.total.length;
   const left = new Array(colors).fill(0), demand = new Array(colors).fill(0);
-  for (const v of s.a) if (v !== EMPTY) left[v & 15]++;
+  for (const v of s.a) if (v !== EMPTY && v !== ROCK) left[v & 15]++;
   for (const b of s.slots) if (b) demand[b.color] += b.need;
   for (const col of s.supply) for (const b of col) demand[b.color] += b.need;
   const ids = new Set();
@@ -257,8 +261,8 @@ export function replayOrder(grid, order, rules, waitSeed = 0) {
  */
 export function makeDeal(grid, opts = {}) {
   // Keep a deal only if it also wins when the player waits a while before taps.
-  const { seed = 1, slots = 4, spread = 1, lap = 180, reach = 2, rate = 1, waits = 3 } = opts;
-  const rules = { slots, spread, lap, reach, rate };
+  const { seed = 1, slots = 4, spread = 1, lap = 180, reach = 2, rate = 1, delay = 0, waits = 3 } = opts;
+  const rules = { slots, spread, lap, reach, rate, delay };
   let deal;
   for (let attempt = 0; attempt < 4; attempt++) {
     deal = buildDeal(grid, { ...opts, seed: seed + attempt * 1013 });
@@ -272,8 +276,8 @@ export function makeDeal(grid, opts = {}) {
   return deal;
 }
 
-function buildDeal(grid, { seed = 1, slots = 4, cols = 4, spread = 1, lap = 180, reach = 2, rate = 1, maxCap, tweaks = 6, tries = 24 } = {}) {
-  const rules = { slots, spread, lap, reach, rate };
+function buildDeal(grid, { seed = 1, slots = 4, cols = 4, spread = 1, lap = 180, reach = 2, rate = 1, delay = 0, maxCap, tweaks = 6, tries = 24 } = {}) {
+  const rules = { slots, spread, lap, reach, rate, delay };
   const rng = mulberry32(seed);
   const N = grid.size;
   maxCap = maxCap || Math.round((N * N) / 18);
@@ -400,3 +404,47 @@ export const BUILT = {
     return 0;
   }),
 };
+
+/**
+ * Rocks for a picture: little ledges, one or two cells wide (wider ones would hold sand that
+ * could never slide off), away from the bottom rows. Returns a copy of grid.
+ */
+export function addRocks(grid, { rocks = 0, seed = 1 } = {}) {
+  const N = grid.size, cells = Uint8Array.from(grid.cells), rng = mulberry32(seed * 97 + 5);
+  for (let n = 0, tries = 0; n < rocks && tries < 500; tries++) {
+    const y = Math.floor(N * 0.25 + rng() * N * 0.5), x = 1 + Math.floor(rng() * (N - 3)), w = rng() < 0.5 ? 1 : 2;
+    const ks = Array.from({ length: w }, (_, j) => y * N + x + j);
+    // keep rocks apart so they never join into a wide ledge
+    const near = (k) => [-1, 1, -N, N, -N - 1, -N + 1, N - 1, N + 1, -2, 2].some((d) => cells[k + d] === ROCK);
+    if (ks.some((k) => cells[k] === ROCK || near(k))) continue;
+    for (const k of ks) cells[k] = ROCK;
+    n++;
+  }
+  return { ...grid, cells };
+}
+
+/**
+ * Wet patches for a picture: `wet` blobs of about `size` grains (default N*N/40) grown from
+ * random spots in the upper two-thirds. Returns a copy of grid with WET set on those grains.
+ */
+export function addWet(grid, { wet = 0, size, seed = 1 } = {}) {
+  const N = grid.size, cells = Uint8Array.from(grid.cells), rng = mulberry32(seed * 131 + 9);
+  size = size || Math.round((N * N) / 40);
+  const sand = (k) => cells[k] !== EMPTY && cells[k] !== ROCK && !(cells[k] & WET);
+  for (let n = 0, tries = 0; n < wet && tries < 200; tries++) {
+    const start = Math.floor(N * (0.08 + rng() * 0.6)) * N + Math.floor(rng() * N);
+    if (!sand(start)) continue;
+    const blob = [start], seen = new Set(blob);
+    while (blob.length < size) {
+      // grow from a random cell already in the blob, so the patch comes out lumpy
+      const c = blob[Math.floor(rng() * blob.length)], x = c % N;
+      const ns = [c - N, c + N, x > 0 ? c - 1 : -1, x < N - 1 ? c + 1 : -1].filter((k) => k >= 0 && k < N * N && !seen.has(k) && sand(k));
+      if (!ns.length) { if (blob.every((b) => ![b - N, b + N, b - 1, b + 1].some((k) => k >= 0 && k < N * N && !seen.has(k) && sand(k)))) break; continue; }
+      const k = ns[Math.floor(rng() * ns.length)];
+      seen.add(k); blob.push(k);
+    }
+    for (const k of blob) cells[k] |= WET;
+    n++;
+  }
+  return { ...grid, cells };
+}

@@ -21,6 +21,13 @@ const BUCKET_SHAPES = {
 };
 const DIRS = [[0, -1], [1, 0], [-1, 0], [0, 1]];
 
+// A rock: never falls, never drains, and sand rests on it.
+export const ROCK = 254;
+// Wet sand: this bit on a grain. Wet grains stick to wet neighbours (up, down, left, right)
+// and a whole clump drops one row at a time, only once nothing is under any part of it.
+// Worlds only look for clumps when w.wet is set.
+export const WET = 0x40;
+
 export function makeWorld(N, GW, GH, spread = 1) {
   const col = new Uint8Array(N);
   for (let x = 0; x < N; x++) col[x] = Math.floor((x * GW) / N);
@@ -53,9 +60,49 @@ export function gravity(w, a, it) {
     const flip = (y + it) & 1, row = y * N;
     for (let k = 0; k < N; k++) {
       const x = flip ? k : N - 1 - k;
-      if (a[row + x] === EMPTY) continue;
+      if (a[row + x] === EMPTY || a[row + x] === ROCK || a[row + x] & WET) continue;
       if (fall(a, N, x, y, (x + it) & 1 ? 1 : -1, spread)) moved = true;
     }
+  }
+  if (w.wet && dropClumps(w, a)) moved = true;
+  return moved;
+}
+
+/** Drops every wet clump with nothing under it by one row. Returns true if any dropped. */
+function dropClumps(w, a) {
+  const N = w.N, label = new Int32Array(N * N).fill(-1);
+  let moved = false, id = 0;
+  const wet = (k) => a[k] !== EMPTY && a[k] !== ROCK && a[k] & WET;
+  for (let k = N * N - 1; k >= 0; k--) {
+    if (!wet(k) || label[k] >= 0) continue;
+    // gather the clump
+    const cells = [k];
+    label[k] = id;
+    for (let q = 0; q < cells.length; q++) {
+      const c = cells[q], x = c % N;
+      for (const n of [c - N, c + N, x > 0 ? c - 1 : -1, x < N - 1 ? c + 1 : -1]) {
+        if (n >= 0 && n < N * N && label[n] < 0 && wet(n)) { label[n] = id; cells.push(n); }
+      }
+    }
+    // Free to drop only if every cell has room below, or more of its own clump. Dry grains
+    // caught between two parts of the clump ride along with it.
+    const riders = [];
+    const free = cells.every((c) => {
+      const b = c + N;
+      if (b >= N * N) return false;
+      if (a[b] === EMPTY || label[b] === id) return true;
+      let j = b;
+      while (j < N * N && a[j] !== EMPTY && a[j] !== ROCK && !(a[j] & WET)) j += N;
+      if (j >= N * N || label[j] !== id) return false;
+      for (let r = b; r < j; r += N) riders.push(r);
+      return true;
+    });
+    if (free) {
+      const all = [...new Set([...cells, ...riders])].sort((p, q) => q - p); // bottom first
+      for (const c of all) { a[c + N] = a[c]; a[c] = EMPTY; label[c] = -1; }
+      moved = true;
+    }
+    id++;
   }
   return moved;
 }

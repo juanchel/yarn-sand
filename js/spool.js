@@ -27,7 +27,7 @@ function star(ctx, x, y, r, rot, fill) {
 }
 
 // Peel the picture from the outside in. Each layer = pixels visible from some edge.
-function peel(cells, N, K) {
+function peel(cells, N, K, knots) {
   const c = cells.slice();
   const layers = [];
   let left = c.reduce((a, v) => a + (v !== EMPTY), 0);
@@ -45,7 +45,7 @@ function peel(cells, N, K) {
       for (let x = N - 1; x >= 0; x--) if (c[y * N + x] !== EMPTY) { add(y * N + x); break; }
     }
     const L = new Array(K).fill(0);
-    for (const i of idx) { L[c[i]]++; c[i] = EMPTY; }
+    for (const i of idx) { L[c[i]] += 1 + (knots?.[i] || 0); c[i] = EMPTY; }
     left -= idx.length;
     layers.push(L);
   }
@@ -290,12 +290,19 @@ function strand(ctx, a, b, col, width, sag = 0, t0 = 0, t1 = 1, alpha = 1) {
 }
 
 /** One knit "V" stitch, u device pixels wide; it reaches 0.2u up into the row above. */
-const DEPTH = 0.55; // stitch thickness, in stitches
+const DEPTH = 0.6; // how tall each stitch's side is, in stitches
+const REVEAL = 0.3; // how much of the side peeks out under the row in front, in stitches
 
-/** A stitch with its side face: only shows where nothing covers it (e.g. above a hole). */
+/**
+ * A stitch seen from three-quarters above: its top, squeezed a little shorter, and below it the
+ * side, a full stitch deep, stacked one device pixel at a time so the edge stays crisp. The row
+ * in front covers most of the side, leaving a strip under every stitch; where the stitch in
+ * front is missing, the whole side shows.
+ */
 function drawStitch(k, top, side, x, y, u) {
-  for (let j = 3; j >= 1; j--) k.drawImage(side, x * u, (y - 0.2 + (DEPTH * j) / 3) * u, u, u * 1.2);
-  k.drawImage(top, x * u, (y - 0.2) * u, u, u * 1.2);
+  const d = DEPTH * u, h = u * 1.2 - REVEAL * u, y0 = (y - 0.2) * u, n = Math.max(1, Math.round(d));
+  for (let j = n; j >= 1; j--) k.drawImage(side, x * u, y0 + (d * j) / n, u, h);
+  k.drawImage(top, x * u, y0, u, h);
 }
 
 function stitchSprite(col, u) {
@@ -365,8 +372,14 @@ export class SpoolGame {
     this.N = grid.size;
     this.pal = grid.palette;
     this.cells = grid.cells.slice();
-    this.total = this.remaining = this.cells.reduce((a, v) => a + (v !== EMPTY), 0);
     this.rng = mulberry32(seed);
+    // Knotted stitches take two strands of yarn to undo: the first pulls the knot out.
+    this.knots = new Uint8Array(this.cells.length);
+    for (let n = 0, tries = 0; n < (diff.knots ?? 0) && tries < 5000; tries++) {
+      const i = Math.floor(this.rng() * this.cells.length);
+      if (this.cells[i] !== EMPTY && !this.knots[i]) { this.knots[i] = 1; n++; }
+    }
+    this.total = this.remaining = this.cells.reduce((a, v) => a + (v !== EMPTY), 0) + this.knots.reduce((a, v) => a + v, 0);
     this.slotCount = diff.slots ?? 5;
     this.trackMax = diff.trackMax ?? 5;
     this.lapTime = diff.lapTime ?? 6.2;
@@ -399,7 +412,7 @@ export class SpoolGame {
     const tgt = Array.from({ length: K }, target);
     const lastOf = new Array(K).fill(null);
     const seq = [];
-    for (const L of peel(this.cells, N, K)) {
+    for (const L of peel(this.cells, N, K, this.knots)) {
       for (let c = 0; c < K; c++) {
         pending[c] += L[c];
         while (pending[c] >= tgt[c]) {
@@ -444,6 +457,32 @@ export class SpoolGame {
       const s = this.cols[c][d];
       if (s && !s.link && !s.hidden) { s.hidden = true; h++; }
     }
+    // Frozen spools: iced over, with a number. Each spool sent to the rail melts it by one.
+    for (let f = 0, tries = 0; f < (diff.frozen ?? 0) && tries < 200; tries++) {
+      const d = Math.floor(rng() * Math.min(depth, 3)), c = Math.floor(rng() * COLS);
+      const s = this.cols[c][d];
+      if (s && !s.link && !s.hidden && !s.frozen) { s.frozen = 2 + Math.floor(rng() * 3); s.thaw = 0; f++; }
+    }
+  }
+
+  // Every spool that goes onto the rail chips one off each frozen spool's count.
+  melt(n) {
+    for (const s of [...this.cols.flat(), ...this.slots]) {
+      if (!s?.frozen) continue;
+      s.frozen = Math.max(0, s.frozen - n);
+      s.chip = 1;
+      if (!s.frozen) { s.thaw = 1; vibrate(10); }
+    }
+  }
+
+  // Never leave the player with nothing to do: if every front spool is frozen and nothing
+  // is riding or waiting, the least frozen one thaws.
+  unstick() {
+    if (this.riders.length || this.slots.some(Boolean)) return;
+    const fronts = this.cols.map((c) => c[0]).filter(Boolean);
+    if (!fronts.length || fronts.some((s) => !s.frozen)) return;
+    const s = fronts.reduce((a, b) => (b.frozen < a.frozen ? b : a));
+    s.frozen = 0; s.thaw = 1;
   }
 
   // ---- Layout ----
@@ -484,7 +523,7 @@ export class SpoolGame {
     this.u = u;
     const size = P * dpr;
     this.sprites = this.pal.map((col) => stitchSprite(col, u));
-    this.sides = this.pal.map((col) => stitchSprite(shade(col, 0.36), u));
+    this.sides = this.pal.map((col) => stitchSprite(shade(col, 0.68), u));
     const ghost = stitchSprite([92, 62, 54], u);
     this.base = canvasOf(size, size);
     const b = this.base.getContext('2d');
@@ -529,8 +568,10 @@ export class SpoolGame {
     k.rect(x * u - 0.5, (y - 0.2) * u, u + 1, h);
     k.clip();
     k.clearRect(x * u - 0.5, (y - 0.2) * u, u + 1, h);
+    // the stitch behind (its side hangs into this cell) and the two in front (they cover it)
     if (y > 0) this.stamp(i - N);
     if (y < N - 1) this.stamp(i + N);
+    if (y < N - 2) this.stamp(i + 2 * N);
     k.restore();
     // shadows: clear this stitch's, then repaint the neighbours' that overlap it
     const sc = this.sctx, r = this.shadowRect(i);
@@ -608,11 +649,13 @@ export class SpoolGame {
     group.forEach((s, n) => { s.fly = { ...from[n], t: 0, dur }; });
     this.riders.push({ s: 0, k: 0, wait: dur, spools: group });
     vibrate(8);
+    this.melt(group.length);
     return true;
   }
 
   fromSupply(c) {
     const s = this.cols[c][0];
+    if (s.frozen) { s.shake = 0.4; s.chip = 1; vibrate(30); return; }
     const group = [s];
     if (s.link) group.push(s.link); // comes along from wherever it sits in the drawer
     const where = (g) => { const ci = this.cols.findIndex((col) => col.includes(g)); return [ci, this.cols[ci].indexOf(g)]; };
@@ -670,6 +713,7 @@ export class SpoolGame {
   }
 
   update(dt) {
+    this.unstick();
     const speed = this.lap / this.lapTime; // the endgame fast-forward is applied to dt in loop()
     const last = 4 * this.N;
     let ahead = Infinity; // tail of the rider in front: never ride into it
@@ -692,13 +736,15 @@ export class SpoolGame {
       if (s.ammo <= 0) return;
       const i = this.nearest(side, j);
       if (i < 0 || this.cells[i] !== s.color) return;
-      this.cells[i] = EMPTY;
+      const knot = this.knots[i] > 0;
+      if (knot) this.knots[i] = 0; // the knot comes out; the stitch stays for the next strand
+      else this.cells[i] = EMPTY;
       this.remaining--;
       s.ammo--;
       const at = this.pose(r.s - n * this.gap());
       const tx = this.px + ((i % N) + 0.5) * this.c, ty = this.py + (Math.floor(i / N) + 0.5) * this.c;
       this.fx.push({ k: 'shot', from: at, r, n, s, x: tx, y: ty, i, v: s.color, col: this.pal[s.color], t: 0, life: 0.34,
-        hit: false, sag: (this.rng() - 0.5) * 18 });
+        hit: false, sag: (this.rng() - 0.5) * 18, knot });
     });
     // An empty spool leaves the rail, but a linked one waits for its partner: they go together.
     const done = r.spools.filter((s) => s.ammo === 0 && !(s.link && r.spools.includes(s.link) && s.link.ammo > 0));
@@ -800,6 +846,7 @@ export class SpoolGame {
     ctx.drawImage(this.base, px, py, P, P);
     ctx.drawImage(this.shade, px, py, P, P);
     ctx.drawImage(this.knit, px, py, P, P);
+    this.drawKnots();
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fillRect(px, py, P, 3);
     ctx.fillRect(px, py, 3, P);
@@ -814,6 +861,7 @@ export class SpoolGame {
     this.fx = this.fx.filter((f) => (f.t += dt) < f.life + (f.delay || 0));
     for (const f of this.fx) if (f.k === 'shot') this.drawShot(f);
     for (const f of this.fx) if (f.k === 'pop') this.drawPop(f);
+    for (const f of this.fx) if (f.k === 'unknot') this.drawUnknot(f);
 
     // riders on the rail; ones still hopping up from the tray are drawn over it, later
     const hopping = this.riders.filter((r) => r.spools.some((s) => s.fly));
@@ -958,15 +1006,59 @@ export class SpoolGame {
     // The stitch unravels at once and its yarn is reeled in by the spool, wherever it has moved to.
     if (!f.hit) {
       f.hit = true;
-      this.unstitch(f.i);
+      if (f.knot) {
+        this.fx.push({ k: 'unknot', x: f.x, y: f.y, col: f.col, t: 0, life: 0.4 });
+      } else this.unstitch(f.i);
       const parts = Array.from({ length: 4 }, () => ({ a: this.rng() * TAU, d: 0.6 + this.rng() * 0.8 }));
-      this.fx.push({ k: 'pop', x: f.x, y: f.y, col: f.col, v: this.sprites[f.v], parts, t: 0, life: 0.35 });
+      if (!f.knot) this.fx.push({ k: 'pop', x: f.x, y: f.y, col: f.col, v: this.sprites[f.v], parts, t: 0, life: 0.35 });
     }
     if (this.riders.includes(f.r)) f.from = this.pose(Math.max(0, f.r.s - f.n * this.gap()));
     const head = ease(clamp(k / 0.5, 0, 1));
     const tail = ease(clamp((k - 0.4) / 0.6, 0, 1));
     if (!f.got && k >= 0.5) { f.got = true; f.s.kick = 1; }
     strand(ctx, f, f.from, f.col, clamp(this.c * 0.55, 2, 4.5), -f.sag, tail, head);
+  }
+
+  // A knot: a little bobble of doubled-up yarn sitting on its stitch.
+  drawKnots() {
+    const { ctx } = this.cv;
+    const { N, c, px, py } = this;
+    for (let i = 0; i < this.knots.length; i++) {
+      if (!this.knots[i] || this.cells[i] === EMPTY) continue;
+      const col = this.pal[this.cells[i]];
+      const x = px + ((i % N) + 0.5) * c, y = py + (Math.floor(i / N) + 0.5) * c, r = Math.max(2.4, c * 0.42);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.arc(x + r * 0.15, y + r * 0.3, r, 0, TAU); ctx.fill();
+      const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+      g.addColorStop(0, rgb(shade(col, 1.45))); g.addColorStop(1, rgb(shade(col, 0.7)));
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      ctx.strokeStyle = rgb(shade(col, 0.45), 0.8);
+      ctx.lineWidth = Math.max(0.8, r * 0.22);
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.55, y - r * 0.2); ctx.quadraticCurveTo(x, y + r * 0.5, x + r * 0.55, y - r * 0.2);
+      ctx.moveTo(x - r * 0.3, y - r * 0.6); ctx.quadraticCurveTo(x + r * 0.1, y, x + r * 0.15, y + r * 0.6);
+      ctx.stroke();
+    }
+  }
+
+  // The knot springs loose: a twist of yarn uncurls and flies off.
+  drawUnknot(f) {
+    const { ctx } = this.cv;
+    const k = f.t / f.life, r = Math.max(3, this.c * 0.5) * (1 + k * 1.6);
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = rgb(shade(f.col, 1.2));
+    ctx.lineWidth = Math.max(1.4, this.c * 0.3) * (1 - k * 0.5);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let a = 0; a < TAU * 1.4; a += 0.25) {
+      const rr = r * (a / (TAU * 1.4));
+      const x = f.x + Math.cos(a + k * 6) * rr, y = f.y + Math.sin(a + k * 6) * rr - k * 10;
+      a ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   drawPop(f) {
@@ -1199,6 +1291,7 @@ export class SpoolGame {
         const bob = d === 0 && !s.fly ? Math.sin(this.time * 2 + c * 1.3) * 1.5 : 0;
         drawSpoolTop(ctx, p.x + this.shakeX(s, dt), p.y + bob, R * SIZE[d], hidden ? null : this.pal[s.color],
           hidden ? '?' : s.ammo, { scale: p.sc, fill: 0 });
+        if (s.frozen || s.thaw > 0) this.drawIce(s, p.x + this.shakeX(s, 0), p.y + bob, R * SIZE[d] * p.sc, dt);
       }
     }
     // a spool tied to the one right behind it: a loop of thread over both, bowing out to the side
@@ -1210,6 +1303,55 @@ export class SpoolGame {
         strand(ctx, { x: a.x + this.R * 0.55, y: a.y + this.R * 0.2 }, { x: b.x + this.R * 0.45, y: b.y }, CREAM, 3, -this.R * 0.9);
       }
     }
+  }
+
+  // A block of ice around a frozen spool, with how many more launches it needs to melt.
+  drawIce(s, x, y, r, dt) {
+    const { ctx } = this.cv;
+    s.chip = Math.max(0, (s.chip || 0) - dt * 4);
+    let a = 1, sc = 1 + s.chip * 0.06;
+    if (!s.frozen) {
+      s.thaw = Math.max(0, s.thaw - dt * 2.5);
+      a = s.thaw; sc = 1 + (1 - s.thaw) * 0.35;
+      // shards flying off as it melts
+      ctx.save();
+      ctx.globalAlpha = s.thaw;
+      ctx.fillStyle = 'rgba(220,240,255,0.9)';
+      for (let n = 0; n < 6; n++) {
+        const ang = (n / 6) * TAU + 0.4, d = r * (0.8 + (1 - s.thaw) * 1.4);
+        ctx.beginPath();
+        ctx.moveTo(x + Math.cos(ang) * d, y + Math.sin(ang) * d);
+        ctx.lineTo(x + Math.cos(ang + 0.15) * (d + 6), y + Math.sin(ang + 0.15) * (d + 6));
+        ctx.lineTo(x + Math.cos(ang - 0.1) * (d + 4), y + Math.sin(ang - 0.1) * (d + 4));
+        ctx.fill();
+      }
+      ctx.restore();
+      if (a <= 0) return;
+    }
+    const w = r * 1.85 * sc, h = r * 2.1 * sc;
+    ctx.save();
+    ctx.globalAlpha = a;
+    const g = ctx.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2);
+    g.addColorStop(0, 'rgba(225,245,255,0.78)'); g.addColorStop(0.5, 'rgba(170,215,245,0.55)'); g.addColorStop(1, 'rgba(120,180,230,0.7)');
+    ctx.fillStyle = g;
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, r * 0.35); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, r * 0.35); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.32, y - h * 0.36); ctx.lineTo(x - w * 0.12, y - h * 0.36);
+    ctx.moveTo(x - w * 0.36, y - h * 0.26); ctx.lineTo(x - w * 0.3, y + h * 0.1);
+    ctx.stroke();
+    if (s.frozen) {
+      ctx.font = `700 ${Math.round(r * 0.8)}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 4; ctx.strokeStyle = '#2d5d86';
+      ctx.strokeText(`❄${s.frozen}`, x, y + h * 0.08);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`❄${s.frozen}`, x, y + h * 0.08);
+    }
+    ctx.restore();
   }
 
   // The spool supply lives in a wooden sewing box lined with felt.
@@ -1312,7 +1454,7 @@ export function knitCanvas(grid, px) {
   const { size: N, palette, cells } = grid;
   const u = px / N;
   const sprites = palette.map((col) => stitchSprite(col, u));
-  const sides = palette.map((col) => stitchSprite(shade(col, 0.36), u));
+  const sides = palette.map((col) => stitchSprite(shade(col, 0.68), u));
   const cv = canvasOf(px, px);
   const k = cv.getContext('2d');
   k.fillStyle = '#3a2420';
