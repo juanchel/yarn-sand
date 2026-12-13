@@ -1,16 +1,17 @@
-// Add a video by setting src on its entry, e.g. src: 'ads/legal.mp4'.
-// Once any videos are configured, only those entries play.
+// Completed rescue ads advance in this order. Keep the text as a fallback for playback errors.
 const spots = [
-  { name: 'Bark & Barker', icon: '⚖️', color: '#193553', line: 'Denied a walk?', pitch: 'You may be entitled to a very long one.', tag: 'Call 1-800-GOOD-BOY' },
+  { name: 'Bark & Barker', src: 'ads/legal.mp4', icon: '⚖️', color: '#193553', line: 'Injured in a slip and fall?', pitch: 'You may be entitled to financial compensation.', tag: 'Call 1-800-GOOD-BOY' },
+  { name: 'Eau de Chien', src: 'ads/fragrance.mp4', icon: '✨', color: '#302448', line: 'Rain. Mystery. Wet dog.', pitch: 'A fragrance that stays with you.', tag: 'Eau de Parfum' },
+  { name: 'BARK Home Security', src: 'ads/security.mp4', icon: '🐾', color: '#081c31', line: 'Someone is in your kitchen.', pitch: 'And your guard dog is hiding under the covers.', tag: 'When your watchdog needs a watchdog.' },
+  // Unused concepts stay out of the video rotation and gallery.
   { name: 'Teton Realty', icon: '🏔️', color: '#175145', line: 'Cabin for sale.', pitch: 'Two beds. Four paws. Absolutely no cats.', tag: 'Wyoming • Showings by sniff only' },
   { name: 'Elko After Dark', icon: '🎲', color: '#601634', line: 'Feeling lucky?', pitch: 'Double your treats at the only casino that accepts sticks.', tag: 'Elko, Nevada • No squirrels allowed' },
   { name: 'Flock & Co.', icon: '🎄', color: '#27526d', line: 'Dreaming of a white Christmas?', pitch: 'We’ll remove every ribbon while he sleeps.', tag: 'Free ornament disposal' },
-  { name: 'Eau de Chien', icon: '✨', color: '#302448', line: 'Rain. Mystery. Wet dog.', pitch: 'A fragrance that stays with you. And your couch.', tag: 'Paris • Milan • The backyard' },
   { name: 'The Ribbon Outlet', icon: '🎀', color: '#902231', line: 'Tree looking a little bare?', pitch: 'Buy one ribbon. Get forty-seven free.', tag: 'Paid for by your boyfriend' },
 ];
 const videos = spots.filter(s => s.src);
 export const ads = videos.length ? videos : spots;
-const key = 'yarnsand.nextSpot';
+const key = 'yarnsand.nextVideo';
 let next = 0;
 try { next = Number(localStorage.getItem(key)) % ads.length || 0; } catch {}
 

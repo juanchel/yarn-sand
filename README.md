@@ -7,11 +7,7 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 1. Pull the latest `main`. Run `node dev-server.mjs` from the repository root on a trusted network. No build or package install is needed for the game.
 2. Open [the unlocked level map](http://localhost:8123/?all) and select **Ad gallery**. The normal [game](http://localhost:8123/) unlocks the gallery after the last level. Use a separate browser profile for test progress.
 3. Look at the [campaign sheet](art/campaign-preview.png) and the [painted references](art/Bear-and-Pico/). The sheet shows the actual puzzle compositions in order.
-4. For the first video test, try **Bark & Barker**. Make one short clip with MiniMax H3 using the local ComfyUI setup, then check it in the gallery and after a loss before producing the rest. Inspect the installed workflow and nodes on that machine. This checkout contains no ComfyUI workflow, model weights, credentials or finished clips.
-
-**Prompt to resume with a coding assistant**
-
-> Read README.md, js/ads.js and js/levels.js. Inspect the existing local ComfyUI setup with me. Help me produce the first MiniMax H3 rescue ad for Bear and Pico, using the original photos in art/references/ for likeness, the paintings for style and the Bark & Barker brief. Show me a test before batching. Preserve campaign mechanics and keep private inputs and credentials out of Git.
+4. The approved exports live in `ads/`. Keep ComfyUI projects and working renders outside the game directory.
 
 ## Casting and look
 
@@ -21,26 +17,21 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 - Use [Taishoken](art/Bear-and-Pico/taishoken.png) for the pair and [Divine Biscuit](art/Bear-and-Pico/creation-of-the-biscuit.png) for Bear's comedy. Keep their sizes and markings consistent across cuts.
 - Aim for warm, tactile illustration with expressive faces and clear silhouettes. Keep the subject legible on a phone. Let the museum pieces borrow the brushwork of their respective paintings.
 
-## Six fictional commercials
+## Rescue commercials
 
-The existing names, copy and end tags live in [js/ads.js](js/ads.js). These shot ideas and filenames are suggestions. Start with a short portrait clip, roughly 6–10 seconds. Keep faces centered, use one clear gag, and add crisp captions in post so the joke works muted. The game supplies the countdown, close button and reward UI.
+Completed rewarded views advance through **Bark & Barker → Eau de Chien → BARK Home Security → Bark & Barker**. The next video is saved locally. Closing early and watching gallery previews leave the order unchanged.
 
-| Spot | Suggested action | File under ads/ |
+| Spot | Duration | File |
 | --- | --- | --- |
-| Bark & Barker | Solemn Pico faces the camera from a law desk. Bear drops a leash on the evidence pile and it all slides off. End on “Denied a walk?” and the phone number from the script. | legal.mp4 |
-| Teton Realty | Pico gives a Wyoming cabin tour. Bear proudly opens the door to a room filled with dog beds. | realty.mp4 |
-| Elko After Dark | Bear pushes one stick across green felt. Pico slides back a comically large pile of sticks. | elko.mp4 |
-| Flock & Co. | A fully decorated tree spins as the boys pull one strand. Cut to a pristine white tree and two very pleased dogs. | flock.mp4 |
-| Eau de Chien | Slow-motion wet fur in luxury perfume lighting. Cut wide to the soaked couch and Pico's stare. | fragrance.mp4 |
-| The Ribbon Outlet | Pico orders one ribbon. Bear opens a carton and an avalanche of tinsel buries the desk. | ribbon.mp4 |
-
-The tree ads are opposing sales pitches. The actual tree was plain white. Even a little tinsel was “too much.”
+| Bark & Barker | 13 s | [legal.mp4](ads/legal.mp4) |
+| Eau de Chien | 12 s | [fragrance.mp4](ads/fragrance.mp4) |
+| BARK Home Security | 16 s | [security.mp4](ads/security.mp4) |
 
 ### Wire in and test a clip
 
 1. Export a browser-friendly MP4 (suggested H.264, yuv420p, AAC if using sound, fast start). Keep only the final compressed export in the repo. Keep raw renders, private references, workflow secrets and keys outside the served directory. Strip generation metadata before publishing.
-2. Create `ads/` at the project root. Save `ads/legal.mp4` and add `src: 'ads/legal.mp4',` inside the existing Bark & Barker object in `spots`. Keep its copy for fallback. Commit the file and matching source change together.
-3. With zero configured videos the six cards play for six seconds each. **Once one src is set, only entries with src appear in rotation and the gallery.** A video load error can fall back to a card. Verify actual motion, audio, framing, end and return on the phone.
+2. Add the export to `ads/` and its matching entry to `spots` in [js/ads.js](js/ads.js). Array order sets playback order. Commit both changes together.
+3. Only entries with a video appear in rotation and the gallery. Keep fallback copy for video errors. Verify motion, sound, framing and playback completion on the phone.
 4. Gallery playback is for preview. To test rewards, lose level 7 (Second Date), choose the watch option, and check that closing early gives no bonus. Finish the clip and claim the reward. The existing board should resume with extra brushes. Completed rewarded views advance the rotation in local storage.
 
 ## High-resolution reveals
