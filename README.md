@@ -11,13 +11,14 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 
 **Prompt to resume with a coding assistant**
 
-> Read README.md, js/ads.js and js/levels.js. Inspect the existing local ComfyUI setup with me. Help me produce the first MiniMax H3 rescue ad for Bear and Pico, using the painted references and the Bark & Barker brief. Show me a test before batching. Preserve campaign mechanics and keep private inputs and credentials out of Git.
+> Read README.md, js/ads.js and js/levels.js. Inspect the existing local ComfyUI setup with me. Help me produce the first MiniMax H3 rescue ad for Bear and Pico, using the original photos in art/references/ for likeness, the paintings for style and the Bark & Barker brief. Show me a test before batching. Preserve campaign mechanics and keep private inputs and credentials out of Git.
 
 ## Casting and look
 
 - **Bear** is the bigger boy, a black-and-tan German shepherd with very tall upright ears, a dark muzzle and tan brows. He is goofy. Give him an earnest job and let his tongue, ears or enthusiasm betray him.
 - **Pico** is the smaller boy. Fox-red coat, cream cheeks, muzzle and chest, small pale blaze, dark eyes, pointed ears. His side-eye makes a great punchline.
-- Use [Taishoken](art/Bear-and-Pico/taishoken.png) for the pair and [Divine Biscuit](art/Bear-and-Pico/creation-of-the-biscuit.png) for Bear's comedy. Keep their sizes and markings consistent across cuts. The original dog photos are private and absent from this checkout.
+- Start with [Bear’s front view](art/references/bear/front.png) and [Pico’s front view](art/references/pico/front.png). Each folder has two more angles. Frame the dogs alone when preparing video inputs, especially in Bear’s standing photo where a person is visible at the edge.
+- Use [Taishoken](art/Bear-and-Pico/taishoken.png) for the pair and [Divine Biscuit](art/Bear-and-Pico/creation-of-the-biscuit.png) for Bear's comedy. Keep their sizes and markings consistent across cuts.
 - Aim for warm, tactile illustration with expressive faces and clear silhouettes. Keep the subject legible on a phone. Let the museum pieces borrow the brushwork of their respective paintings.
 
 ## Six fictional commercials
