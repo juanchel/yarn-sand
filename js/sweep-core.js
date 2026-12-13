@@ -124,6 +124,20 @@ function rollout(s0, rnd, temp, cap = Infinity) {
   return route;
 }
 
+/**
+ * The rescue: rollers per colour that a short route from s needs, ignoring the stock it has.
+ * null if no order of sweeps can clear what is left.
+ */
+export function rescue(s, { seed = 1, tries = 200 } = {}) {
+  const rnd = rng32(seed * 7919 + 29);
+  let best = null;
+  for (let t = 0; t < tries; t++) {
+    const r = rollout(s, rnd, t === 0 ? 0 : 0.15 + rnd() * 0.85, best ? best.length - 1 : Infinity);
+    if (r && (!best || r.length < best.length)) best = r;
+  }
+  return best && usage(best, s.stock.length);
+}
+
 // Rollers a route uses, per colour.
 export function usage(route, P) {
   const n = new Array(P).fill(0);

@@ -117,17 +117,55 @@ export function tick(s, onTx) {
       if (full) { filled.push(b); s.slots[k] = null; break; }
     }
   }
-  const moved = gravity(s.w, s.a, s.it++);
+  const pulled = s.magnet ? pull(s) : 0;
+  const moved = gravity(s.w, s.a, s.it++) || pulled > 0;
   s.t = (s.t + 1) % s.lap;
   s.moving = moved || got > 0;
   return { got, moved, filled };
+}
+
+// ---- Magnet pails (the rescue) ---------------------------------------------------------
+// s.magnet lists the ids of magnet pails. A magnet pail on the belt pulls grains of its colour
+// down through the sand in the columns it reaches: each tick, in each such column, the lowest grain of its colour that
+// rests on a grain of another colour swaps places with it. Grains are never added or lost.
+// Rocks and wet clumps hold still.
+
+const dry = (v) => v !== EMPTY && v !== ROCK && !(v & WET);
+const sinks = (s, k, c) => dry(s.a[k]) && (s.a[k] & 15) === c && dry(s.a[k + s.N]) && (s.a[k + s.N] & 15) !== c;
+
+function pull(s) {
+  const { N, reach } = s;
+  let n = 0;
+  const done = new Set();
+  for (let k = 0; k < s.slots.length; k++) {
+    const b = s.slots[k];
+    if (!b || b.wait > 0 || !s.magnet?.includes(b.id)) continue;
+    const cc = Math.floor(slotPos(s, k));
+    for (let x = Math.max(0, cc - reach); x <= Math.min(N - 1, cc + reach); x++) {
+      if (done.has(x)) continue;
+      for (let y = N - 2; y >= 0; y--) {
+        const i = y * N + x;
+        if (!sinks(s, i, b.color)) continue;
+        const t = s.a[i]; s.a[i] = s.a[i + N]; s.a[i + N] = t;
+        done.add(x); n++;
+        break;
+      }
+    }
+  }
+  return n;
+}
+
+/** True if some grain of colour c could still be pulled down somewhere in the picture. */
+export function canPull(s, c) {
+  for (let i = 0; i < (s.N - 1) * s.N; i++) if (sinks(s, i, c)) return true;
+  return false;
 }
 
 /** Nothing is falling and no pail on the belt will ever find its colour without a new tap. */
 export function quiet(s) {
   if (s.moving) return false;
   const floor = floorColors(s);
-  return !s.slots.some((b) => b && floor.includes(b.color));
+  return !s.slots.some((b) => b && (floor.includes(b.color) || (s.magnet?.includes(b.id) && canPull(s, b.color))));
 }
 
 /** Tick until quiet. Returns { got, filled, ticks }. */
@@ -332,7 +370,12 @@ function buildDeal(grid, { seed = 1, slots = 4, cols = 4, spread = 1, lap = 180,
     }
   }
 
-  // 3. Deal in order across columns; the recorded order stays a valid interleaving.
+  const { columns, witness } = dealColumns(order, cols, rng);
+  return { columns, witness, stats: { baseline, buckets: order.length, merges, earlies } };
+}
+
+// Deal in order across columns; the recorded order stays a valid interleaving.
+function dealColumns(order, cols, rng) {
   order = order.map((b, i) => ({ ...b, id: i }));
   const columns = Array.from({ length: cols }, () => []), witness = [];
   let last = -1;
@@ -343,7 +386,12 @@ function buildDeal(grid, { seed = 1, slots = 4, cols = 4, spread = 1, lap = 180,
     witness.push(c);
     last = c;
   }
-  return { columns, witness, stats: { baseline, buckets: order.length, merges, earlies } };
+  return { columns, witness };
+}
+
+export function campaignDeal(route, seed) {
+  const order = route.map(([color, need]) => ({ color, need }));
+  return dealColumns(order, 4, mulberry32(seed));
 }
 
 // ---- Agents (for checking how forgiving a deal is) -------------------------------------

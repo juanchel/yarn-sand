@@ -1,7 +1,7 @@
 // Spool Loop: spools ride a rail around a knitted picture and shoot yarn at the nearest
 // matching stitch. Gameplay rules are in DESIGN.md; this file is rules + all the visuals.
 
-import { EMPTY, mulberry32, rgb, shade, roundRect, Canvas, vibrate, clamp } from './util.js';
+import { EMPTY, mulberry32, rgb, shade, roundRect, Canvas, vibrate, clamp, FastForward } from './util.js';
 
 const COLS = 5;
 const TAU = Math.PI * 2;
@@ -385,6 +385,8 @@ export class SpoolGame {
     this.lapTime = diff.lapTime ?? 6.2;
     this.slots = new Array(this.slotCount).fill(null);
     this.riders = [];
+    this.fastForward = new FastForward();
+    this.circling = false;
     this.fx = [];
     this.time = 0;
     this.shakeBoard = 0;
@@ -622,6 +624,10 @@ export class SpoolGame {
 
   onTrack() { return this.riders.reduce((a, r) => a + r.spools.length, 0); }
   gap() { return this.rr * 3.3; }   // between linked spools riding together
+  riderPose(rider, index) {
+    const distance = rider.s - index * this.gap();
+    return this.pose(rider.looped ? distance : Math.max(0, distance));
+  }
 
   // ---- Input ----
 
@@ -689,10 +695,18 @@ export class SpoolGame {
 
   // ---- Simulation ----
 
-  /**
-   * Endgame fast-forward: once the outcome is basically settled, everything runs faster.
-   * Naive on purpose: little picture left, or every spool already out of the box.
-   */
+  // The count only decreases. Once every spool fits, parking is no longer needed.
+  checkCircling() {
+    if (this.circling) return;
+    const inDrawer = this.cols.reduce((n, col) => n + col.length, 0);
+    const count = inDrawer + this.onTrack() + this.slots.filter(Boolean).length;
+    if (count >= this.slotCount) return;
+    this.circling = true;
+    // Some levels (and ad rescues) have more parking spaces than rail positions.
+    this.trackMax = Math.max(this.trackMax, count);
+    this.slots.forEach((spool, i) => { if (spool) this.fromSlot(i); });
+  }
+
   endgame() {
     if (this.state !== 'play') return false;
     if (this.remaining <= this.total * 0.12) return true;
@@ -702,10 +716,7 @@ export class SpoolGame {
   loop(now) {
     const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
-    // ease the speed in and out rather than jumping
-    this.warp = this.warp ?? 1;
-    this.warp += ((this.endgame() ? 2.4 : 1) - this.warp) * Math.min(1, real * 2.5);
-    const dt = real * this.warp;
+    const dt = real * this.fastForward.speed(real, this.endgame());
     this.time += dt;
     if (this.state === 'play') this.update(dt);
     this.draw(dt);
@@ -713,18 +724,39 @@ export class SpoolGame {
   }
 
   update(dt) {
+    this.checkCircling();
     this.unstick();
     const speed = this.lap / this.lapTime; // the endgame fast-forward is applied to dt in loop()
     const last = 4 * this.N;
-    let ahead = Infinity; // tail of the rider in front: never ride into it
+    let ahead = Infinity;
+    // On a closed loop the last rider is also just ahead of the first.
+    if (this.circling && this.riders.length > 1) {
+      const tail = this.riders.at(-1);
+      ahead = this.lap + tail.s - (tail.spools.length - 1) * this.gap();
+    }
     for (const r of [...this.riders]) {
       if (r.wait > 0) { r.wait -= dt; ahead = -Infinity; continue; }
       r.s = Math.min(r.s + speed * dt, Math.max(r.s, ahead - this.rr * 2.4));
       ahead = r.s - (r.spools.length - 1) * this.gap();
       for (const s of r.spools) s.spin += dt * 1.2;
       while (r.k < last && this.fireAt(r.k) <= r.s && r.spools.length) this.fire(r, r.k++);
-      if (!r.spools.length) { this.riders.splice(this.riders.indexOf(r), 1); continue; }
-      if (r.s >= this.lap) this.park(r);
+      if (!r.spools.length) {
+        this.riders.splice(this.riders.indexOf(r), 1);
+        if (this.state === 'play') this.checkCircling();
+        continue;
+      }
+      if (r.s >= this.lap) {
+        if (this.circling) {
+          r.s -= this.lap;
+          r.k = 0;
+          r.looped = true;
+          this.riders.splice(this.riders.indexOf(r), 1);
+          this.riders.push(r);
+          this.melt(r.spools.length);
+        } else {
+          this.park(r);
+        }
+      }
       if (this.state !== 'play') return;
     }
   }
@@ -793,11 +825,28 @@ export class SpoolGame {
     setTimeout(() => this.cb.onWin(), 1900);
   }
 
+  // The rescue: two more parking spots, and the spool that had nowhere to go parks in one.
+  canRevive() { return this.state === 'lost' && !!this.stranded && this.slotCount < 9; }
+
+  revive(n = 2) {
+    if (!this.canRevive()) return false;
+    this.slotCount += n;
+    for (let j = 0; j < n; j++) this.slots.push(null);
+    this.layout();
+    const r = this.stranded;
+    this.stranded = null;
+    this.state = 'play';
+    this.riders.push(r);
+    this.park(r);
+    return true;
+  }
+
   park(r) {
     const free = [];
     this.slots.forEach((s, i) => { if (!s) free.push(i); });
     this.riders.splice(this.riders.indexOf(r), 1);
     if (free.length < r.spools.length) {
+      this.stranded = r; // kept so a rescue can park it after all
       this.state = 'lost';
       this.shakeBoard = 0.5;
       vibrate([60, 40, 60]);
@@ -877,7 +926,7 @@ export class SpoolGame {
 
   drawRider(r, dt) {
     const { ctx } = this.cv;
-    const poses = r.spools.map((_, n) => this.pose(Math.max(0, r.s - n * this.gap())));
+    const poses = r.spools.map((_, n) => this.riderPose(r, n));
     const pts = r.spools.map((s, n) => this.flyPos(s, poses[n].x, poses[n].y, dt));
     if (pts.length === 2) strand(ctx, pts[0], pts[1], CREAM, 3, 8);
     r.spools.forEach((s, n) => {
@@ -936,20 +985,7 @@ export class SpoolGame {
     ctx.strokeStyle = '#c98d55';
     ctx.lineWidth = 2.5;
     roundRect(ctx, b.x, b.y - r, b.w, b.h, r); ctx.stroke();
-    // fast-forward badge while the endgame speed-up is on
-    const ff = clamp(((this.warp ?? 1) - 1) / 1.2, 0, 1);
-    if (ff > 0.05) {
-      ctx.save();
-      ctx.globalAlpha = ff;
-      ctx.translate(b.x - 22, b.y);
-      ctx.fillStyle = '#ffd36e';
-      const pulse = 1 + 0.12 * Math.sin(this.time * 10);
-      ctx.scale(pulse, pulse);
-      for (const ox of [-7, 1]) {
-        ctx.beginPath(); ctx.moveTo(ox, -6); ctx.lineTo(ox + 8, 0); ctx.lineTo(ox, 6); ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-    }
+    this.fastForward.draw(ctx, b, this.time);
     // the goal: a ball of yarn that glows as the bar fills
     const bx = b.x + b.w + 16, rad = r + 4;
     const glow = clamp(this.barShown, 0, 1);
@@ -1012,7 +1048,7 @@ export class SpoolGame {
       const parts = Array.from({ length: 4 }, () => ({ a: this.rng() * TAU, d: 0.6 + this.rng() * 0.8 }));
       if (!f.knot) this.fx.push({ k: 'pop', x: f.x, y: f.y, col: f.col, v: this.sprites[f.v], parts, t: 0, life: 0.35 });
     }
-    if (this.riders.includes(f.r)) f.from = this.pose(Math.max(0, f.r.s - f.n * this.gap()));
+    if (this.riders.includes(f.r)) f.from = this.riderPose(f.r, f.n);
     const head = ease(clamp(k / 0.5, 0, 1));
     const tail = ease(clamp((k - 0.4) / 0.6, 0, 1));
     if (!f.got && k >= 0.5) { f.got = true; f.s.kick = 1; }

@@ -6,8 +6,9 @@
 // just above it. Grains hop down into the pail, the sand above slumps, and a full pail pops
 // and flies into the progress tube at the top.
 
-import { rgb, shade, clamp, roundRect, vibrate, mulberry32, Canvas, EMPTY } from './util.js';
+import { rgb, shade, clamp, roundRect, vibrate, mulberry32, Canvas, EMPTY, FastForward } from './util.js';
 import { FONT } from './spool.js';
+import { obstacleSprite, placeObstacles } from './obstacles.js';
 import * as C from './catch-core.js';
 
 const TAU = Math.PI * 2;
@@ -68,6 +69,7 @@ export class CatchGame {
   constructor(stage, grid, diff, cb, seed) {
     this.cb = cb;
     this.grid = grid;
+    if (grid.layout) grid = placeObstacles(grid, grid.layout);
     this.N = grid.size;
     this.pal = grid.palette;
     this.names = C.colorNames(this.pal);
@@ -79,8 +81,17 @@ export class CatchGame {
     // a pail starts catching a moment after it lands on the belt, not the instant it is tapped
     const delay = Math.ceil((FLY + 0.04) * this.tps);
     this.opts = { slots, spread: diff.spread ?? 1, tones: seed || 1, lap, reach: diff.reach ?? 2, rate: diff.catchRate ?? 1, delay };
+    this.pauseWhenQuiet = !!diff.route;
     // rocks: re-rolled in the rare case a layout leaves sand that can never drain
-    for (let t = 0; ; t++) {
+    if (diff.giant) {
+      const columns = [[], [], [], []];
+      C.create(grid).total.forEach((need, color) => {
+        if (need) columns[color % 4].push({ id: color, color, need });
+      });
+      this.deal = { columns };
+    } else if (diff.route) {
+      this.deal = C.campaignDeal(diff.route, seed);
+    } else for (let t = 0; ; t++) {
       let g = diff.rocks ? C.addRocks(grid, { rocks: diff.rocks, seed: seed + t * 7 }) : grid;
       if (diff.wet) g = C.addWet(g, { wet: diff.wet, seed: seed + t * 7 });
       try {
@@ -101,6 +112,7 @@ export class CatchGame {
     this.segs = [];       // progress tube stripes: { col, color, n, at }
     this.barShown = 0;
     this.time = 0;
+    this.fastForward = new FastForward();
     this.acc = 0;
     this.fills = 0;
     this.shakeBoard = 0;
@@ -180,16 +192,7 @@ export class CatchGame {
       for (let i = 0; i < Math.max(2, u * u * 0.05); i++) { g.fillStyle = 'rgba(235,248,255,0.8)'; g.fillRect(Math.floor(rng() * u), Math.floor(rng() * u), 1, 1); }
       return c;
     }));
-    // a grey rock with a lit top
-    this.rockSprite = (() => {
-      const c = canvasOf(u, u), g = c.getContext('2d');
-      const gr = g.createLinearGradient(0, 0, 0, u);
-      gr.addColorStop(0, '#a49c92'); gr.addColorStop(0.35, '#7a726a'); gr.addColorStop(1, '#4a443f');
-      g.fillStyle = gr; g.fillRect(0, 0, u, u);
-      for (let i = 0; i < u * u * 0.12; i++) { g.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.12)'; g.fillRect(Math.floor(rng() * u), Math.floor(rng() * u), 1, 1); }
-      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, u, Math.max(1, u * 0.18));
-      return c;
-    })();
+    this.rockSprite = obstacleSprite(u, 'stone');
     // sand tiles to fill pails and the progress tube
     const m = new DOMMatrix([1 / dpr, 0, 0, 1 / dpr, 0, 0]);
     this.tiles = this.pal.map((_, ci) => {
@@ -397,6 +400,21 @@ export class CatchGame {
     setTimeout(() => this.state === 'won' && this.cb.onWin(), 2300);
   }
 
+  // The rescue: the pails on the belt right now become magnets and pull their colour down
+  // through the sand until they are full. Once per level.
+  canRevive() { return this.state === 'lost' && !this.s.magnet; }
+
+  revive() {
+    if (!this.canRevive()) return false;
+    const ids = this.s.slots.filter(Boolean).map((b) => b.id);
+    for (const st of [this.s, ...this.history.map((h) => h.s)]) st.magnet = ids;
+    this.magnetAt = this.time;
+    this.state = 'play';
+    this.toast = null;
+    this.dirty = true;
+    return true;
+  }
+
   lose() {
     this.state = 'lost';
     this.shakeBoard = 0.5;
@@ -407,9 +425,18 @@ export class CatchGame {
 
   // ---- Loop ----------------------------------------------------------------------------
 
+  endgame() {
+    if (this.state !== 'play') return false;
+    const waiting = this.s.supply.reduce((n, column) => n + column.length, 0);
+    const free = this.s.slots.filter(slot => !slot).length;
+    if (waiting <= free) return true;
+    return this.s.total.filter((count, color) => count > this.s.delivered[color]).length === 1;
+  }
+
   loop(now) {
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    const dt = real * this.fastForward.speed(real, this.endgame());
     this.time += dt;
     this.update(dt);
     this.draw(dt);
@@ -419,12 +446,16 @@ export class CatchGame {
   update(dt) {
     this.stepLeaving(dt);
     if (this.state === 'lost') return;
-    this.acc += dt * this.tps;
+    if (this.pauseWhenQuiet && C.quiet(this.s)) this.acc = 0;
+    else this.acc += dt * this.tps;
     let n = 0;
     while (this.acc >= 1 && n++ < 6) {
+      // On authored boards the player can study the next pail indefinitely.
+      // Advancing the idle belt would change the drop point and the next cascade.
       this.acc -= 1;
       const r = C.tick(this.s, (t) => this.onTx(t));
       if (r.moved || r.got) this.dirty = true;
+      if (this.pauseWhenQuiet && C.quiet(this.s)) this.acc = 0;
     }
     if (this.acc >= 1) this.acc %= 1;
     if (this.state !== 'play') return;
@@ -579,6 +610,7 @@ export class CatchGame {
     // plus full ones still riding while their last grains fall in
     const riders = s.slots.map((b, k) => b && { id: b.id, color: b.color, need: b.need, cap: b.cap, k }).filter(Boolean);
     for (const l of this.leaving) riders.push({ id: l.id, color: l.color, need: 0, cap: l.n, k: l.k });
+    if (s.magnet) this.drawMagnets(s);
     for (const b of riders) {
       const q = this.cradle(b.k);
       const o = this.v(b.id);
@@ -625,6 +657,43 @@ export class CatchGame {
       ctx.drawImage(this.sprites[p.color][p.tone], x - p.s / 2, y - p.s / 2, p.s, p.s);
       return true;
     });
+  }
+
+  // Magnet pails: a soft beam of the pail's colour up through the columns it pulls from,
+  // with chevrons drifting down it.
+  drawMagnets(s) {
+    const { ctx } = this.cv;
+    const { px, py, P, cell, N } = this;
+    const grow = clamp((this.time - (this.magnetAt ?? -9)) / 0.6, 0, 1);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(px, py, P, P); ctx.clip();
+    s.slots.forEach((b, k) => {
+      if (!b || b.wait > 0 || !s.magnet.includes(b.id)) return;
+      const q = this.cradle(k);
+      const cc = Math.floor(q.pos);
+      const xa = px + Math.max(0, cc - s.reach) * cell, xb = px + Math.min(N, cc + s.reach + 1) * cell;
+      const [r, g, bl] = this.pal[b.color];
+      const pulse = 0.75 + 0.25 * Math.sin(this.time * 5 + k);
+      const a = 0.32 * pulse * grow * (1 - q.dip);
+      const top = py + P * (1 - 0.75 * grow);
+      const grad = ctx.createLinearGradient(0, py + P, 0, top);
+      grad.addColorStop(0, `rgba(${r},${g},${bl},${a})`);
+      grad.addColorStop(1, `rgba(${r},${g},${bl},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(xa, top, xb - xa, py + P - top);
+      // chevrons sliding down the beam
+      const w = Math.min(xb - xa, cell * 3) * 0.32, x = (xa + xb) / 2;
+      ctx.strokeStyle = `rgba(255,248,235,${0.55 * grow * (1 - q.dip)})`;
+      ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let n = 0; n < 3; n++) {
+        const f = (this.time * 0.9 + n / 3) % 1;
+        const y = top + (py + P - top) * f;
+        ctx.globalAlpha = Math.sin(Math.PI * f);
+        ctx.beginPath(); ctx.moveTo(x - w, y - w * 0.6); ctx.lineTo(x, y); ctx.lineTo(x + w, y - w * 0.6); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    });
+    ctx.restore();
   }
 
   drawPail(x, y, r, color, o = {}) {
@@ -920,6 +989,7 @@ export class CatchGame {
     ctx.strokeStyle = '#c98d55';
     ctx.lineWidth = 2.5;
     roundRect(ctx, b.x, b.y - r, b.w, b.h, r); ctx.stroke();
+    this.fastForward.draw(ctx, b, this.time);
     // landing sparkle
     const mp = this.barPop;
     if (mp && (mp.t += dt) < 0.45) {

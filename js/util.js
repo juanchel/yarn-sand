@@ -18,6 +18,35 @@ export const luminance = ([r, g, b]) => (0.299 * r + 0.587 * g + 0.114 * b) / 25
 export const textOn = (col) => (luminance(col) > 0.62 ? '#2b221e' : '#ffffff');
 export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+export class FastForward {
+  progress = 0;
+
+  speed(seconds, active) {
+    this.progress = clamp(this.progress + (active ? seconds : -seconds) / 2.5, 0, 1);
+    const t = this.progress;
+    return 1 + 1.4 * t * t * (3 - 2 * t);
+  }
+
+  draw(ctx, bar, time) {
+    if (!this.progress) return;
+    ctx.save();
+    ctx.globalAlpha = this.progress;
+    ctx.translate(bar.x - 22, bar.y);
+    ctx.fillStyle = '#ffd36e';
+    const pulse = 1 + 0.12 * Math.sin(time * 10);
+    ctx.scale(pulse, pulse);
+    for (const x of [-7, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(x, -6);
+      ctx.lineTo(x + 8, 0);
+      ctx.lineTo(x, 6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 export function roundRect(ctx, x, y, w, h, r) {
   r = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();

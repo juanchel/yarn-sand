@@ -127,7 +127,34 @@ export function imageToGrid(src, size = 64, k = 5, seed = 7) {
     }
   }
 
-  // Compact the palette, most-used colour first.
+  return compactGrid(size, out, centres);
+}
+
+// Read authored pixel art at native resolution. A single cell can be an eye
+// or part of a thin line, so skip photo quantization and noise removal.
+export function pixelArtGrid(src) {
+  const size = src.naturalWidth;
+  if (size !== src.naturalHeight) throw new Error('Puzzle art must be square');
+  const data = downscale(src, size);
+  const cells = new Uint8Array(size * size);
+  const palette = [];
+  const indices = new Map();
+  for (let i = 0; i < cells.length; i++) {
+    const offset = i * 4;
+    const key = (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2];
+    if (!indices.has(key)) {
+      if (palette.length >= 8) throw new Error('Puzzle art exceeds eight colors');
+      indices.set(key, palette.length);
+      palette.push([data[offset], data[offset + 1], data[offset + 2]]);
+    }
+    cells[i] = indices.get(key);
+  }
+  return compactGrid(size, cells, palette);
+}
+
+// Compact the palette, most-used colour first.
+function compactGrid(size, out, centres) {
+  const n = size * size;
   const counts = new Map();
   for (let i = 0; i < n; i++) counts.set(out[i], (counts.get(out[i]) || 0) + 1);
   const order = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);

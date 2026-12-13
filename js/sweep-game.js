@@ -7,11 +7,13 @@
 
 import { rgb, shade, clamp, roundRect, vibrate, mulberry32, Canvas } from './util.js';
 import { FONT } from './spool.js';
+import { obstacleSprite, placeObstacles } from './obstacles.js';
 import { colorNames } from './catch-core.js';
 import { canvasOf, star, wood } from './catch-game.js';
 import * as S from './sweep-core.js';
 
 const TAU = Math.PI * 2;
+const PULL = 34; // how far a swipe must go, in pixels, before letting go sweeps
 const EMPTY = S.EMPTY;
 const ease = (k) => 1 - Math.pow(1 - k, 3);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -28,12 +30,14 @@ export class SweepGame {
     this.names = colorNames(this.pal);
     // stones and ice, re-rolled in the rare case stones wall some snow off from every edge
     this.pic = grid;
+    if (grid.layout) grid = placeObstacles(grid, grid.layout);
     for (let t = 0; ; t++) {
       const g = diff.stones || diff.ice ? S.addObstacles(grid, { stones: diff.stones ?? 0, ice: diff.ice ?? 0, seed: seed + t * 101 }) : grid;
       try { this.deal = S.makeDeal(g, { seed, slack: diff.slack ?? 0, tries: diff.tries ?? 300 }); grid = g; break; }
       catch (e) { if (t > 20) throw e; }
     }
     this.s = S.create(grid, this.deal);
+    if (diff.refill) this.s.stock = S.counts(this.s);
     this.shown = this.s.a.slice(); // what is drawn: cells vanish as the bristles reach them
     this.iceShown = this.s.ice.slice();
     this.total = S.remaining(this.s);
@@ -120,28 +124,8 @@ export class SweepGame {
       p.setTransform(m);
       return p;
     });
-    // a little grey rock, and a pane of frost to lay over iced snow
-    this.stoneSprite = [0, 1].map((t) => {
-      const c = canvasOf(u, u), g = c.getContext('2d');
-      g.fillStyle = '#2a2320'; g.fillRect(0, 0, u, u);
-      const gr = g.createRadialGradient(u * 0.35, u * 0.3, u * 0.05, u * 0.5, u * 0.5, u * 0.62);
-      gr.addColorStop(0, t ? '#b9b2a8' : '#aaa39a'); gr.addColorStop(1, t ? '#5e5750' : '#544d47');
-      g.fillStyle = gr;
-      g.beginPath(); g.ellipse(u / 2, u / 2, u * 0.46, u * 0.42, t * 0.5, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.25)';
-      g.beginPath(); g.ellipse(u * 0.36, u * 0.32, u * 0.14, u * 0.08, -0.5, 0, Math.PI * 2); g.fill();
-      return c;
-    });
-    this.iceSprite = (() => {
-      const c = canvasOf(u, u), g = c.getContext('2d');
-      const gr = g.createLinearGradient(0, 0, u, u);
-      gr.addColorStop(0, 'rgba(235,248,255,0.75)'); gr.addColorStop(0.55, 'rgba(180,220,250,0.45)'); gr.addColorStop(1, 'rgba(140,195,240,0.6)');
-      g.fillStyle = gr; g.fillRect(0, 0, u, u);
-      g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = Math.max(1, u * 0.08);
-      g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, u - g.lineWidth, u - g.lineWidth);
-      g.beginPath(); g.moveTo(u * 0.2, u * 0.25); g.lineTo(u * 0.45, u * 0.2); g.moveTo(u * 0.18, u * 0.4); g.lineTo(u * 0.28, u * 0.36); g.stroke();
-      return c;
-    })();
+    this.stoneSprite = obstacleSprite(u, 'stone');
+    this.iceSprite = obstacleSprite(u, 'ice');
     this.tone = Uint8Array.from({ length: N * N }, () => Math.floor(rng() * 4));
     const D = P * dpr;
     this.edges = Float64Array.from({ length: N + 1 }, (_, i) => Math.round((i * D) / N));
@@ -181,7 +165,7 @@ export class SweepGame {
         const i = y * N + x, v = a[i];
         if (v === EMPTY) continue;
         const w = e[x + 1] - e[x], h = e[y + 1] - e[y];
-        if (v === S.STONE) { g.drawImage(this.stoneSprite[this.tone[i] & 1], e[x], e[y], w, h); continue; }
+        if (v === S.STONE) { g.drawImage(this.stoneSprite, e[x], e[y], w, h); continue; }
         g.drawImage(this.sprites[v][this.tone[i]], e[x], e[y], w, h);
         if (this.iceShown[i]) g.drawImage(this.iceSprite, e[x], e[y], w, h);
       }
@@ -261,7 +245,13 @@ export class SweepGame {
     const g = this.drag;
     if (!g || e.pointerId !== g.id) return;
     const p = this.cv.pos(e), dx = p.x - g.x0, dy = p.y - g.y0, dist = Math.max(Math.abs(dx), Math.abs(dy));
-    if (dist < 10) { g.d = -1; return; }
+    // a short pull does nothing, so the brush only shows once letting go would sweep
+    if (dist < PULL) {
+      // pulled back in: the brush slides away again
+      if (g.info) this.back = { info: g.info, front: g.front, t: 0 };
+      g.d = -1; g.info = null;
+      return;
+    }
     if (this.sel < 0 || !this.s.stock[this.sel]) {
       this.drag = null;
       this.trayPulse = 1;
@@ -270,10 +260,10 @@ export class SweepGame {
     }
     // swiping down sweeps in from the top, and so on
     const d = Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 0 : 1) : dx > 0 ? 2 : 3;
-    if (d !== g.d) { g.d = d; g.info = this.lanes(this.sel, d); }
+    if (d !== g.d) { g.d = d; g.info = this.lanes(this.sel, d); this.back = null; }
     // while the finger is down the broom only peeks in from its edge; it sweeps on release
     g.dist = dist;
-    g.front = Math.min(0.55, (dist - 10) / 90) - 0.35;
+    g.front = Math.min(0.2, (dist - PULL) / 90 - 0.1);
   }
 
   up(e) {
@@ -289,7 +279,6 @@ export class SweepGame {
       this.say(`No ${this.names[this.sel]} to reach from the ${EDGE[g.d]}`, this.sel);
       return;
     }
-    if (g.dist < 34) { this.back = { info, front: g.front, t: 0 }; return; }
     this.sweep(info, g.front);
   }
 
@@ -456,6 +445,26 @@ export class SweepGame {
         rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 14, t: 0, life: 1.6 + Math.random() * 0.6, delay: 0.5 });
     }
     setTimeout(() => this.state === 'won' && this.cb.onWin(), 2300);
+  }
+
+  // The rescue: enough extra brushes to finish from here, plus one spare. Undo keeps them.
+  canRevive() { return this.state === 'lost'; }
+
+  revive() {
+    if (!this.canRevive()) return false;
+    const need = S.rescue(this.s);
+    if (!need) return false;
+    const left = S.counts(this.s);
+    const add = need.map((n, c) => Math.max(0, n - this.s.stock[c]));
+    const spare = left.indexOf(Math.max(...left));
+    add[spare]++;
+    for (const st of [this.s, ...this.history.map((h) => h.s)]) st.stock = st.stock.map((x, c) => x + add[c]);
+    add.forEach((n, c) => { if (n) this.brushVis[c].pop = 1; });
+    this.state = 'play';
+    this.toast = null;
+    this.dirty = true;
+    if (!this.s.stock[this.sel] || !left[this.sel]) this.select(add.findIndex((n, c) => n && left[c]), true);
+    return true;
   }
 
   lose() {

@@ -61,7 +61,8 @@ async function start(reset=false){
   $('rules').textContent=rules[mode];
   $('stats').textContent='Loading…';
   $('colors').replaceChildren();
-  const src=photo.value==='custom'?custom:await loadSource(LEVELS[photo.selectedIndex].photo);
+  const level = LEVELS[photo.selectedIndex];
+  const src = photo.value === 'custom' ? custom : await loadSource(level.photo ?? level.pixelArt);
   if(id!==version)return;
   const ctx=image.getContext('2d');
   ctx.clearRect(0,0,W,W);

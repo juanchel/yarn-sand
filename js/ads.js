@@ -1,0 +1,96 @@
+// Add a video by setting src on its entry, e.g. src: 'ads/legal.mp4'.
+// Once any videos are configured, only those entries play.
+const spots = [
+  { name: 'Bark & Barker', icon: '⚖️', color: '#193553', line: 'Denied a walk?', pitch: 'You may be entitled to a very long one.', tag: 'Call 1-800-GOOD-BOY' },
+  { name: 'Teton Realty', icon: '🏔️', color: '#175145', line: 'Cabin for sale.', pitch: 'Two beds. Four paws. Absolutely no cats.', tag: 'Wyoming • Showings by sniff only' },
+  { name: 'Elko After Dark', icon: '🎲', color: '#601634', line: 'Feeling lucky?', pitch: 'Double your treats at the only casino that accepts sticks.', tag: 'Elko, Nevada • No squirrels allowed' },
+  { name: 'Flock & Co.', icon: '🎄', color: '#27526d', line: 'Dreaming of a white Christmas?', pitch: 'We’ll remove every ribbon while he sleeps.', tag: 'Free ornament disposal' },
+  { name: 'Eau de Chien', icon: '✨', color: '#302448', line: 'Rain. Mystery. Wet dog.', pitch: 'A fragrance that stays with you. And your couch.', tag: 'Paris • Milan • The backyard' },
+  { name: 'The Ribbon Outlet', icon: '🎀', color: '#902231', line: 'Tree looking a little bare?', pitch: 'Buy one ribbon. Get forty-seven free.', tag: 'Paid for by your boyfriend' },
+];
+const videos = spots.filter(s => s.src);
+export const ads = videos.length ? videos : spots;
+const key = 'yarnsand.nextSpot';
+let next = 0;
+try { next = Number(localStorage.getItem(key)) % ads.length || 0; } catch {}
+
+export function watchAd(reward, index = next) {
+  const spot = ads[index];
+  const box = document.createElement('dialog');
+  box.className = 'commercial';
+  box.setAttribute('aria-label', 'Advertisement');
+  box.innerHTML = `<header><span>Sponsored</span><output></output><button aria-label="Close ad">×</button></header>
+    <progress max="1" value="0"></progress><section></section>
+    <footer><button class="btn" hidden></button></footer>`;
+  document.body.append(box);
+  const screen = box.querySelector('section');
+  const action = box.querySelector('footer button');
+  const bar = box.querySelector('progress');
+  const clock = box.querySelector('output');
+  let timer, video, finished = false;
+  function close() {
+    clearInterval(timer);
+    video?.pause();
+    box.close();
+    box.remove();
+  }
+  function finish() {
+    if (finished || !box.open) return;
+    finished = true;
+    clearInterval(timer);
+    bar.value = 1;
+    clock.textContent = reward ? 'Bonus earned!' : 'End of ad';
+    if (reward) {
+      next = (index + 1) % ads.length;
+      try { localStorage.setItem(key, next); } catch {}
+    }
+    action.hidden = false;
+    action.textContent = reward ? 'Play with bonus' : 'Back to ads';
+    action.onclick = () => { close(); reward?.(); };
+    // Closing a completed ad also claims the earned reward.
+    box.querySelector('header button').onclick = action.onclick;
+  }
+  function update(t, duration) {
+    if (!Number.isFinite(duration) || !duration) return;
+    bar.value = t / duration;
+    clock.textContent = Math.ceil(duration - t) + 's';
+  }
+  function preview() {
+    if (!box.open || timer || finished) return;
+    video?.pause();
+    screen.style.background = 'radial-gradient(circle at 50% 35%, #ffffff24, transparent 65%), ' + spot.color;
+    screen.innerHTML = `<article><b>${spot.name}</b><div>${spot.icon}</div><h2>${spot.line}</h2>
+      <p>${spot.pitch}</p><small>${spot.tag}</small></article>`;
+    let ticks = 0;
+    update(0, 6);
+    timer = setInterval(() => {
+      if (document.hidden) return;
+      update(++ticks / 10, 6);
+      if (ticks >= 60) finish();
+    }, 100);
+  }
+  box.querySelector('header button').onclick = close;
+  box.oncancel = e => { e.preventDefault(); box.querySelector('header button').click(); };
+  box.showModal();
+  if (!spot.src) return preview();
+  video = document.createElement('video');
+  video.playsInline = true;
+  video.controls = true;
+  video.ontimeupdate = () => { if (!finished) update(video.currentTime, video.duration); };
+  video.onended = finish;
+  video.onerror = preview;
+  screen.append(video);
+  video.src = spot.src;
+  video.play().catch(() => { if (video.error) preview(); });
+}
+
+// A rescue keeps the game going from where it got stuck (revive: true); one with settings
+// restarts the level with them instead.
+export function bonus(kind) {
+  switch (kind) {
+    case 'spool': return { title: '+2 parking spots', detail: 'Two more spots to park spools. Keep going from here.', revive: true };
+    case 'catch': return { title: 'Magnet pails', detail: 'The pails on the belt pull their color down through the sand until they are full.', revive: true };
+    case 'sweep': return { title: 'Extra brushes', detail: 'Just enough brushes to finish from here, plus a spare.', revive: true };
+    case 'frost': return { title: 'Extra moves', detail: 'Get 100 extra moves.', settings: { moves: 100 } };
+  }
+}

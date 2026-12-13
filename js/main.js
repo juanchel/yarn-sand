@@ -1,32 +1,48 @@
 // Screens and level flow: title, level map, game, reveal, finale.
 
-import { LEVELS, GAME_TITLE, SUBTITLE, FINALE } from './levels.js';
-import { loadSource, imageToGrid, gridCanvas } from './convert.js';
+import { LEVELS as campaign, PROTOTYPES, GAME_TITLE, SUBTITLE, FINALE } from './levels.js';
+import { loadSource, imageToGrid, pixelArtGrid, gridCanvas } from './convert.js';
 import { SpoolGame, knitCanvas } from './spool.js';
 import { FrostGame } from './frost.js';
 import { SandGame } from './sand.js';
 import { CatchGame } from './catch-game.js';
 import { SweepGame } from './sweep-game.js';
 import { Snow, drawCover, clamp } from './util.js';
+import { ads, watchAd, bonus } from './ads.js';
 
 const app = document.getElementById('app');
-const KEY = 'yarnsand.progress.v1';
+const params = new URLSearchParams(location.search);
+const prototypes = params.has('prototypes');
+const LEVELS = prototypes ? PROTOTYPES : campaign;
+const KEY = prototypes ? 'yarnsand.prototypes.v1' : 'yarnsand.campaign.v1';
 const progress = (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || { done: {} }; } catch { return { done: {} }; }
 })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(progress));
 const isDone = (i) => !!progress.done[i];
 // Add ?all to the URL to unlock every level while testing.
-const unlockAll = new URLSearchParams(location.search).has('all');
+const unlockAll = prototypes || params.has('all');
 const isOpen = (i) => unlockAll || i === 0 || isDone(i) || isDone(i - 1);
 
 const cache = new Map();
 function prepare(i) {
   if (!cache.has(i)) {
     const L = LEVELS[i];
-    cache.set(i, loadSource(L.photo).then((src) => ({ src, grid: imageToGrid(src, L.size ?? 64, L.colors ?? 5) })));
+    cache.set(i, prepareArtwork(L));
   }
   return cache.get(i);
+}
+
+async function prepareArtwork(level) {
+  if (level.pixelArt) {
+    const art = await loadSource(level.pixelArt);
+    const src = level.photo ? await loadSource(level.photo) : art;
+    const grid = pixelArtGrid(art);
+    if (level.stones || level.ice || level.rocks || level.wet) grid.layout = level;
+    return { src, grid };
+  }
+  const src = await loadSource(level.photo);
+  return { src, grid: imageToGrid(src, level.size ?? 64, level.colors ?? 5) };
 }
 
 // Matching drawn arrows for the toolbar: the font's ↶ and ↻ glyphs sit at different heights.
@@ -68,10 +84,12 @@ function showTitle() {
   snow = new Snow(scr, 50);
 }
 
+let lastLevel = null;
 function showMap() {
   clear();
   const list = h('div', { class: 'map' });
   LEVELS.forEach((L, i) => {
+    if (L.chapter) list.append(h('h2', { class: 'chapter', text: L.chapter }));
     const done = isDone(i), open = isOpen(i), last = i === LEVELS.length - 1;
     const thumb = h('canvas', { class: 'thumb', width: 144, height: 144 });
     const kind = L.game === 'spool' ? 'Yarn' : L.game === 'frost' ? 'Frost Pop' : L.game === 'catch' ? 'Sand' : L.game === 'sweep' ? 'Sweep' : 'Sand (old)';
@@ -91,10 +109,13 @@ function showMap() {
       h('button', { class: 'icon', text: '←', 'aria-label': 'Back', onclick: showTitle }),
       h('div', { class: 'bar-title', text: GAME_TITLE })),
     h('div', { class: 'scroll' }, list,
+      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn', text: '▶ Ad gallery', onclick: showGallery }) : null,
       h('button', {
         class: 'link', text: 'Reset progress',
-        onclick: () => { if (confirm('Reset all progress?')) { progress.done = {}; save(); showMap(); } },
+        onclick: () => { if (confirm('Reset all progress?')) { progress.done = {}; progress.lessons = {}; lastLevel = null; save(); showMap(); } },
       }))));
+  const focus = lastLevel ?? (unlockAll ? 0 : LEVELS.findIndex((_, i) => !isDone(i)));
+  if (focus > 1) list.querySelectorAll('.node')[focus].scrollIntoView({ block: 'center' });
 }
 
 async function drawThumb(cv, i, done, open) {
@@ -107,7 +128,11 @@ async function drawThumb(cv, i, done, open) {
     return;
   }
   const { src, grid } = await prepare(i);
-  if (done) { drawCover(ctx, src, 0, 0, 144, 144); return; }
+  if (done) {
+    ctx.imageSmoothingEnabled = !!LEVELS[i].photo;
+    drawCover(ctx, src, 0, 0, 144, 144);
+    return;
+  }
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha = 0.35;
   ctx.imageSmoothingEnabled = LEVELS[i].game === 'spool';
@@ -118,6 +143,7 @@ async function drawThumb(cv, i, done, open) {
 }
 
 async function startLevel(i) {
+  lastLevel = i;
   clear();
   const L = LEVELS[i];
   const stage = h('div', { class: 'stage' });
@@ -133,38 +159,77 @@ async function startLevel(i) {
     stage);
   app.append(scr);
   const { grid } = await prepare(i);
+  if (!stage.isConnected) return;
   const seed = L.seed ?? (i + 1) * 7919;
+  const offer = bonus(L.game, grid);
+  let boosted = false;
   run = () => {
     game?.destroy();
     stage.querySelector('.overlay')?.remove();
     moves.textContent = '';
     const Game = { spool: SpoolGame, frost: FrostGame, catch: CatchGame, sweep: SweepGame }[L.game] || SandGame;
-    game = new Game(stage, grid, L.difficulty || {}, {
-      onWin: () => { progress.done[i] = true; save(); showReveal(i); },
-      onLose: (why) => showLose(stage, run, L.game, why),
-      onMoves: (m) => (moves.textContent = `${m} move${m === 1 ? '' : 's'}`),
+    let label = boosted ? '★ ' + offer.title : '';
+    moves.textContent = label;
+    const settings = boosted && !offer.revive ? offer.settings : L.difficulty || {};
+    const attempt = new Game(stage, grid, settings, {
+      onWin: () => { if (game === attempt) { progress.done[i] = true; save(); showReveal(i); } },
+      onLose: (why) => {
+        if (game !== attempt) return;
+        // a rescue carries on from here; any other bonus restarts the level with it
+        const can = offer && (offer.revive ? attempt.canRevive?.() : !boosted);
+        showLose(stage, run, L.game, why, can ? offer : null, () => {
+          if (!offer.revive) { boosted = true; run(); return; }
+          if (game !== attempt) return;
+          stage.querySelector('.overlay')?.remove();
+          if (!attempt.revive()) { attempt.cb.onLose(why); return; }
+          label = '★ ' + offer.title;
+          moves.textContent = label;
+        });
+      },
+      onMoves: (m) => (moves.textContent = [label, `${m} move${m === 1 ? '' : 's'}`].filter(Boolean).join(' · ')),
     }, seed);
+    game = attempt;
     window.__game = game; // handy for debugging in the console
   };
   run();
+  if (L.lesson && !progress.lessons?.[i] && !isDone(i)) {
+    const [title, description] = L.lesson;
+    const close = h('button', { class: 'btn', text: 'Got it', onclick: () => {
+      progress.lessons ??= {};
+      progress.lessons[i] = true;
+      save();
+      lesson.remove();
+    } });
+    const lesson = h('div', { class: L.game === 'spool' ? 'lesson above' : 'lesson' },
+      h('div', { class: 'card' }, h('h2', { text: title }), h('p', { text: description }), close));
+    stage.append(lesson);
+    close.focus({ preventScroll: true });
+  }
 }
 
-function showLose(stage, retry, kind, why) {
-  if (kind === 'catch' || kind === 'sweep') {
-    const ov = h('div', { class: 'overlay' },
-      h('div', { class: 'card' },
-        h('h2', { text: 'Stuck!' }),
-        h('p', { text: why }),
-        h('button', { class: 'btn', text: kind === 'sweep' ? 'Undo last sweep' : 'Undo last pail', onclick: () => { ov.remove(); game?.undo(); } }),
-        h('button', { class: 'link', text: 'Start over', onclick: retry })));
-    stage.append(ov);
-    return;
-  }
-  stage.append(h('div', { class: 'overlay' },
+function showLose(stage, retry, kind, why, offer, activate) {
+  const undo = kind === 'catch' || kind === 'sweep';
+  const ov = h('div', { class: 'overlay' },
     h('div', { class: 'card' },
-      h('h2', { text: kind === 'frost' ? 'Out of moves!' : 'Out of room!' }),
-      h('p', { text: kind === 'frost' ? 'Clear all the blue ice to win.' : 'A spool came back with nowhere to wait.' }),
-      h('button', { class: 'btn', text: 'Try again', onclick: retry }))));
+      h('h2', { text: undo ? 'Stuck!' : kind === 'frost' ? 'Out of moves!' : 'Out of room!' }),
+      h('p', { text: why || (kind === 'frost' ? 'Clear all the blue ice to win.' : 'A spool came back with nowhere to wait.') }),
+      offer ? h('div', { class: 'offer' }, h('strong', { text: offer.title }), offer.detail) : null,
+      // the ways on, side by side as equal choices
+      h('div', { class: 'choices' },
+        offer ? h('button', { class: 'btn', text: offer.revive ? '▶ Watch ad & keep going' : '▶ Watch ad & restart', onclick: () => watchAd(activate) }) : null,
+        undo ? h('button', { class: 'btn', text: 'Undo', onclick: () => { ov.remove(); game?.undo(); } }) : null,
+        h('button', { class: 'btn', text: 'Restart', onclick: retry }))));
+  stage.append(ov);
+}
+
+function showGallery() {
+  clear();
+  app.append(h('div', { class: 'screen' },
+    h('header', { class: 'bar' },
+      h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
+      h('div', { class: 'bar-title', text: 'Ad gallery' })),
+    h('div', { class: 'scroll' }, h('div', { class: 'map' },
+      ads.map((ad, i) => h('button', { class: 'node', text: '▶  ' + ad.name, onclick: () => watchAd(null, i) }))))));
 }
 
 async function showReveal(i) {
@@ -202,7 +267,7 @@ async function showReveal(i) {
     ctx.imageSmoothingEnabled = knit;
     ctx.globalAlpha = 1;
     ctx.drawImage(pix, 0, 0, size, size);
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = !!L.photo;
     ctx.globalAlpha = e;
     drawCover(ctx, src, 0, 0, size, size);
     ctx.globalAlpha = 1;
@@ -223,4 +288,5 @@ function showFinale() {
   snow = new Snow(scr, 110);
 }
 
-showTitle();
+if (prototypes) showMap();
+else showTitle();
