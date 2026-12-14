@@ -23,10 +23,12 @@ const progress = (() => {
   try { return JSON.parse(localStorage.getItem(KEY)) || { done: {} }; } catch { return { done: {} }; }
 })();
 const save = () => localStorage.setItem(KEY, JSON.stringify(progress));
-const isDone = (i) => !!progress.done[i];
+const levelId = (i) => LEVELS[i].id ?? i;
+const isDone = (i) => !!progress.done[levelId(i)];
 // Add ?all to the URL to unlock every level while testing.
 const unlockAll = prototypes || params.has('all');
-const isOpen = (i) => unlockAll || i === 0 || isDone(i) || isDone(i - 1);
+// Older saves can have gaps when chapters move. Keep completed levels reachable.
+const isOpen = (i) => unlockAll || i <= LEVELS.findLastIndex((_, j) => isDone(j)) + 1;
 
 const cache = new Map();
 function prepare(i) {
@@ -220,7 +222,7 @@ async function startLevel(i) {
   app.append(scr);
   const { grid } = await prepare(i);
   if (!stage.isConnected) return;
-  const seed = L.seed ?? (i + 1) * 7919;
+  const seed = L.seed ?? (levelId(i) + 1) * 7919;
   const offer = bonus(L.game, grid);
   let boosted = false;
   run = () => {
@@ -233,7 +235,7 @@ async function startLevel(i) {
     moves.textContent = label;
     const settings = boosted && !offer.revive ? offer.settings : L.difficulty || {};
     const attempt = new Game(stage, grid, settings, {
-      onWin: () => { if (game === attempt) { progress.done[i] = true; save(); navigate('reveal', i, true); } },
+      onWin: () => { if (game === attempt) { progress.done[levelId(i)] = true; save(); navigate('reveal', i, true); } },
       onLose: (why) => {
         if (game !== attempt) return;
         // a rescue carries on from here; any other bonus restarts the level with it
@@ -253,11 +255,11 @@ async function startLevel(i) {
     window.__game = game; // handy for debugging in the console
   };
   run();
-  if (L.lesson && !progress.lessons?.[i] && !isDone(i)) {
+  if (L.lesson && !progress.lessons?.[levelId(i)] && !isDone(i)) {
     const [title, description] = L.lesson;
     const close = h('button', { class: 'btn', text: 'Got it', onclick: () => {
       progress.lessons ??= {};
-      progress.lessons[i] = true;
+      progress.lessons[levelId(i)] = true;
       save();
       lesson.remove();
     } });
@@ -357,19 +359,20 @@ function showFinale() {
 // the gameplay entry so Back always returns to the map.
 let current;
 function render(route) {
+  const index = LEVELS.findIndex((_, i) => levelId(i) === route.i);
   current = route;
   switch (route.screen) {
     case 'title': return showTitle();
     case 'map': return showMap();
     case 'gallery': return showGallery();
-    case 'level': return startLevel(route.i);
-    case 'reveal': return showReveal(route.i);
+    case 'level': return startLevel(index);
+    case 'reveal': return showReveal(index);
     case 'finale': return showFinale();
   }
 }
 
 function navigate(screen, i, replace = false) {
-  const route = { screen, i };
+  const route = { screen, i: i == null ? undefined : levelId(i) };
   if (replace) history.replaceState(route, '');
   else history.pushState(route, '');
   render(route);
