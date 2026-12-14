@@ -109,7 +109,7 @@ function showMap() {
       h('button', { class: 'icon', text: '←', 'aria-label': 'Back', onclick: showTitle }),
       h('div', { class: 'bar-title', text: GAME_TITLE })),
     h('div', { class: 'scroll' }, list,
-      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn', text: '▶ Ad gallery', onclick: showGallery }) : null,
+      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn gallery-btn', text: '▶ Ad gallery', onclick: showGallery }) : null,
       h('button', {
         class: 'link', text: 'Reset progress',
         onclick: () => { if (confirm('Reset all progress?')) { progress.done = {}; progress.lessons = {}; lastLevel = null; save(); showMap(); } },
