@@ -85,7 +85,7 @@ export const LEVELS = [
     lesson: ['Yarn', 'Tap a front spool that matches the edge of the picture. If it comes back with yarn left, tap it again when more of its color shows.'],
     note: 'The ideal Christmas tree.',
   }),
-  sweep(1, 'Liquid Gold', 'cider', 10, {
+  sweep(1, 'Liquid Gold', 'cider', 9, {
     photo: 'art/Bear-and-Pico/liquid-gold.webp',
     lesson: ['Color Sweep', 'Pick a brush and swipe across the picture. Each row clears matching squares until another color gets in the way. Try another edge to reach behind it.'],
     note: 'A nice cup of warm cider from Blindwood.',
@@ -138,7 +138,8 @@ export const LEVELS = [
     photo: 'art/Bear-and-Pico/third-date.webp',
     note: 'Bear and Pico watching Rental Family, one of the few movies you didn’t Wikipedia first.',
   }),
-  sweep(8, 'Above the Clouds', 'tower', 6, {
+  sweep(8, 'Above the Clouds', 'tower', 5, {
+    seed: 71276, // Keep the first stone lesson forgiving with one fewer spare brush.
     photo: 'art/Bear-and-Pico/above-the-clouds.webp',
     stones: [[11, 7, 2], [11, 13, 2]],
     lesson: ['Stone blocks', 'The two dark bands on the tower stop your brush. Swipe from the other side to clear the squares behind them. The stones can stay.'],
@@ -156,7 +157,7 @@ export const LEVELS = [
     lesson: ['Rock ledges', 'Watch the sand slide around the little stone ledges along the bridge. Follow the colors that reach the bottom.'],
     note: 'Bear and Pico in The Scream by Edvard Munch.',
   }),
-  sweep(11, 'Something Shiny', 'pearl', 6, {
+  sweep(11, 'Something Shiny', 'pearl', 5, {
     photo: 'art/Bear-and-Pico/pearl-earring.webp',
     stones: [[15, 12], [16, 13], [16, 14]],
     note: 'Bear and Pico in Girl with a Pearl Earring by Johannes Vermeer.',
@@ -166,7 +167,7 @@ export const LEVELS = [
     rocks: [[16, 27, 2], [24, 27, 2], [32, 27, 2]],
     note: 'Bear and Pico in The Great Wave off Kanagawa by Hokusai.',
   }),
-  sweep(13, 'Deep Thoughts', 'thinker', 3, {
+  sweep(13, 'Deep Thoughts', 'thinker', 2, {
     photo: 'art/Bear-and-Pico/the-thinker.webp',
     stones: [[4, 20, 3], [10, 20, 4], [17, 20, 3]],
     note: 'Bear and Pico as The Thinker by Auguste Rodin.',
@@ -186,7 +187,7 @@ export const LEVELS = [
     note: 'Bear and Pico in The Creation of Adam by Michelangelo.',
   }),
 
-  sweep(17, 'Omakase', 'nigiri', 9, {
+  sweep(17, 'Omakase', 'nigiri', 8, {
     photo: 'art/Bear-and-Pico/omakase.webp',
     chapter: 'A few of your favorite things',
     ice: [[5, 5, 2], [13, 5, 2], [5, 15, 2], [13, 15, 2]],
@@ -198,7 +199,7 @@ export const LEVELS = [
     seed: 150583,
     note: 'And some sushi with your dogs, because they’re cute.',
   }),
-  sweep(19, 'The Meadery', 'mead', 6, {
+  sweep(19, 'The Meadery', 'mead', 5, {
     photo: 'art/Bear-and-Pico/the-meadery.webp',
     ice: [[6, 11], [6, 12], [15, 11], [15, 12], [8, 18, 5]],
     note: 'Just a random bottle of mead, since I’m running out of ideas.',
@@ -216,7 +217,7 @@ export const LEVELS = [
     wet: [[16, 6, 5], [15, 7, 7], [15, 8, 7], [16, 9, 5]],
     note: 'A whole field of lavender.',
   }),
-  sweep(22, 'A Rose for You', 'rose', 6, {
+  sweep(22, 'A Rose for You', 'rose', 5, {
     photo: 'art/Bear-and-Pico/a-rose-for-you.webp',
     ice: [[6, 3], [7, 2, 2], [14, 6], [6, 9, 2], [15, 15, 2]],
     note: 'A rose, just because.',
@@ -239,7 +240,7 @@ export const LEVELS = [
     photo: 'art/Bear-and-Pico/five-star-stay.webp',
     note: 'Bear snores all night in the car.',
   }),
-  sweep(26, 'A Quick Pit Stop', 'burger', 6, {
+  sweep(26, 'A Quick Pit Stop', 'burger', 5, {
     photo: 'art/Bear-and-Pico/a-quick-pit-stop.webp',
     stones: [[3, 14, 2], [11, 14, 2]], ice: [[14, 7, 2], [17, 7, 2], [15, 12, 3]],
     note: 'A deluxe meal at Culver’s, of course.',
@@ -251,7 +252,7 @@ export const LEVELS = [
     wet: [[5, 27, 4], [5, 28, 4], [20, 27, 4], [20, 28, 4]],
     note: 'At the cabin at last.',
   }),
-  sweep(28, 'Tasting Notes', 'wine', 3, {
+  sweep(28, 'Tasting Notes', 'wine', 2, {
     photo: 'art/Bear-and-Pico/tasting-notes.webp',
     stones: [[4, 21, 3], [17, 21, 3]], ice: [[3, 13, 2], [16, 13, 2], [5, 16], [18, 16]],
     note: 'Having wine in Jackson Hole.',

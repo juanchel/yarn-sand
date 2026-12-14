@@ -637,9 +637,12 @@ export class SpoolGame {
   tap(e) {
     if (this.state !== 'play') return;
     const p = this.cv.pos(e);
-    this.slotRects.forEach((r, i) => {
-      if (this.slots[i] && p.x >= r.x - 4 && p.x <= r.x + r.w + 4 && p.y >= r.y - 4 && p.y <= r.y + r.h + 4) this.fromSlot(i);
+    const slot = this.slots.findIndex((s, i) => {
+      if (!s) return false;
+      const c = s.fly?.flat ? this.slotPos(i) : this.slotCenter(i);
+      return Math.abs(p.x - c.x) <= this.slotRects[i].w / 2 + 4 && Math.abs(p.y - c.y) <= this.slotRects[i].h / 2 + 4;
     });
+    if (slot >= 0) return this.fromSlot(slot);
     for (let c = 0; c < COLS; c++) {
       const s = this.cols[c][0];
       if (s && Math.abs(p.x - this.colX[c]) < this.R * 1.5 && Math.abs(p.y - this.supY) < this.R * 1.7) this.fromSupply(c);
@@ -692,9 +695,19 @@ export class SpoolGame {
       if (this.slots.includes(s.link)) group.push(s.link);
       else s.link = null;
     }
-    const from = group.map((g) => this.slotCenter(this.slots.indexOf(g)));
+    const from = group.map((g) => this.slotPos(this.slots.indexOf(g)));
     if (!this.launch(group, from)) return;
-    for (const g of group) this.slots[this.slots.indexOf(g)] = null;
+    // Keep the free spaces together on the right so a returning pair always fits side by side.
+    let next = 0;
+    this.slots.forEach((spool, old) => {
+      if (!spool || group.includes(spool)) return;
+      if (old !== next) {
+        const { x, y } = this.slotPos(old);
+        spool.fly = { x, y, t: 0, dur: 0.2, flat: true };
+      }
+      this.slots[next++] = spool;
+    });
+    this.slots.fill(null, next);
   }
 
   // ---- Simulation ----
@@ -708,7 +721,7 @@ export class SpoolGame {
     this.circling = true;
     // Some levels (and ad rescues) have more parking spaces than rail positions.
     this.trackMax = Math.max(this.trackMax, count);
-    this.slots.forEach((spool, i) => { if (spool) this.fromSlot(i); });
+    while (this.slots[0]) this.fromSlot(0);
   }
 
   endgame() {
@@ -849,10 +862,9 @@ export class SpoolGame {
   }
 
   park(r) {
-    const free = [];
-    this.slots.forEach((s, i) => { if (!s) free.push(i); });
+    const first = this.slots.indexOf(null);
     this.riders.splice(this.riders.indexOf(r), 1);
-    if (free.length < r.spools.length) {
+    if (first < 0 || first + r.spools.length > this.slots.length) {
       this.stranded = r; // kept so a rescue can park it after all
       this.state = 'lost';
       sound('lose');
@@ -864,7 +876,7 @@ export class SpoolGame {
     r.spools.forEach((s, n) => {
       const p = this.pose(r.s - n * this.gap());
       s.fly = { x: p.x, y: p.y, t: 0, dur: 0.3 };
-      this.slots[free[n]] = s;
+      this.slots[first + n] = s;
     });
   }
 
@@ -1272,15 +1284,15 @@ export class SpoolGame {
       roundRect(ctx, r.x + 4, r.y + 4, r.w - 8, r.h - 8, 10); ctx.stroke();
       ctx.setLineDash([]);
     });
+    const positions = this.slots.map((s, i) => s && this.slotPos(i, dt));
     this.slots.forEach((s, i) => {
       if (!s?.link) return;
       const j = this.slots.indexOf(s.link);
-      if (j > i) strand(ctx, this.slotCenter(i), this.slotCenter(j), CREAM, 3, -10);
+      if (j > i) strand(ctx, positions[i], positions[j], CREAM, 3, -10);
     });
     this.slots.forEach((s, i) => {
       if (!s) return;
-      const c = this.slotCenter(i);
-      const p = this.flyPos(s, c.x, c.y, dt);
+      const p = positions[i];
       const bob = s.fly ? 0 : Math.sin(this.time * 2.4 + i) * 1.2;
       drawSpoolTop(ctx, p.x + this.shakeX(s, dt), p.y + bob + 2, this.slotRects[i].w * 0.42, this.pal[s.color], s.ammo, {
         fill: 1 - s.ammo / s.max, spin: s.spin, scale: p.sc,
@@ -1479,6 +1491,10 @@ export class SpoolGame {
   slotCenter(i) {
     const r = this.slotRects[i];
     return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  }
+  slotPos(i, dt = 0) {
+    const c = this.slotCenter(i);
+    return this.flyPos(this.slots[i], c.x, c.y, dt);
   }
   shakeX(s, dt) {
     if (!s.shake) return 0;
