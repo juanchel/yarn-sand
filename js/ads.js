@@ -3,6 +3,10 @@ const spots = [
   { name: 'Bark & Barker', src: 'ads/legal.mp4', icon: '⚖️', color: '#193553', line: 'Injured in a slip and fall?', pitch: 'You may be entitled to financial compensation.', tag: 'Call 1-800-GOOD-BOY' },
   { name: 'Eau de Chien', src: 'ads/fragrance.mp4', icon: '✨', color: '#302448', line: 'Rain. Mystery. Wet dog.', pitch: 'A fragrance that stays with you.', tag: 'Eau de Parfum' },
   { name: 'BARK Home Security', src: 'ads/security.mp4', icon: '🐾', color: '#081c31', line: 'Someone is in your kitchen.', pitch: 'And your guard dog is hiding under the covers.', tag: 'When your watchdog needs a watchdog.' },
+  { name: 'Fetchara', src: 'ads/fetchara.mp4', icon: '💊', color: '#17605b', line: 'Do you suffer from Bad Dog Syndrome?', pitch: 'Ask your doctor about Fetchara today.', tag: 'Side effects may include spontaneous disco.' },
+  { name: 'Bear 2028', src: 'ads/bear-2028.mp4', icon: '🇺🇸', color: '#091e3b', line: 'Can we afford four more years of Pico?', pitch: 'Repeated leaks. Unprecedented waste.', tag: 'Bear 2028 • Restore law and order' },
+  { name: 'Pico 2028', src: 'ads/pico-2028.mp4', icon: '🗳️', color: '#06366c', line: 'Too big for office?', pitch: 'Bear wants a bigger role in your home. He already takes up the entire couch.', tag: 'Pico 2028 • Think small.' },
+  { name: 'Canis X7', src: 'ads/canis-x7.mp4', icon: '🚙', color: '#162331', line: 'The all-new Canis X7', pitch: 'Engineered to take you anywhere.', tag: 'Except the vet.' },
   // Unused concepts stay out of the video rotation and gallery.
   { name: 'Teton Realty', icon: '🏔️', color: '#175145', line: 'Cabin for sale.', pitch: 'Two beds. Four paws. Absolutely no cats.', tag: 'Wyoming • Showings by sniff only' },
   { name: 'Elko After Dark', icon: '🎲', color: '#601634', line: 'Feeling lucky?', pitch: 'Double your treats at the only casino that accepts sticks.', tag: 'Elko, Nevada • No squirrels allowed' },

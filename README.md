@@ -19,13 +19,17 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 
 ## Rescue commercials
 
-Completed rewarded views advance through **Bark & Barker → Eau de Chien → BARK Home Security → Bark & Barker**. The next video is saved locally. Closing early and watching gallery previews leave the order unchanged.
+Completed rewarded views follow the table in order, looping from **Canis X7** back to **Bark & Barker**. The next video is saved locally. Closing early and watching gallery previews leave the order unchanged.
 
 | Spot | Duration | File |
 | --- | --- | --- |
 | Bark & Barker | 13 s | [legal.mp4](ads/legal.mp4) |
 | Eau de Chien | 12 s | [fragrance.mp4](ads/fragrance.mp4) |
 | BARK Home Security | 16 s | [security.mp4](ads/security.mp4) |
+| Fetchara | 14.92 s | [fetchara.mp4](ads/fetchara.mp4) |
+| Bear 2028 | 15 s | [bear-2028.mp4](ads/bear-2028.mp4) |
+| Pico 2028 | 15.5 s | [pico-2028.mp4](ads/pico-2028.mp4) |
+| Canis X7 | 15 s | [canis-x7.mp4](ads/canis-x7.mp4) |
 
 ### Wire in and test a clip
 
