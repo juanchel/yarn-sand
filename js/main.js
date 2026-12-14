@@ -124,8 +124,9 @@ function showTitle() {
   const scr = h('div', { class: 'screen title' },
     h('h1', {}, h('img', { class: 'logo', src: 'art/cottage/logo.webp', alt: GAME_TITLE })),
     settingsButton(),
-    h('button', { class: 'btn big play', text: 'Play', onclick: () => { syncMusic(); showMap(); } }));
+    h('button', { class: 'btn big play', text: 'Play', onclick: showMap }));
   app.append(scr);
+  syncMusic();
   snowfall();
 }
 

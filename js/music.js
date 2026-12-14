@@ -1,9 +1,15 @@
 import { preferences } from './util.js';
 
-// Keep one player across screen changes. Assign the first URL on a user gesture.
+// Keep one player across screen changes, starting on the title screen.
 const tracks = ['windowlight', 'pawprints', 'first-snow'];
 const player = new Audio();
 let index = 0;
+const gestures = ['pointerup', 'touchend', 'keydown', 'click'];
+
+function retryPlayback() {
+  for (const event of gestures) document.removeEventListener(event, retryPlayback, true);
+  syncMusic();
+}
 
 export function syncMusic() {
   if (!preferences.music || document.hidden || document.querySelector('.commercial')) {
@@ -13,9 +19,9 @@ export function syncMusic() {
   if (!player.src) player.src = `music/${tracks[index]}.mp3`;
   if (player.paused) {
     player.play().catch(error => {
-      // Some mobile browsers require another tap after returning to the game.
+      // A fresh browser session may require a tap anywhere on the title screen.
       if (error.name === 'NotAllowedError') {
-        document.addEventListener('click', syncMusic, { once: true });
+        for (const event of gestures) document.addEventListener(event, retryPlayback, true);
       }
     });
   }
@@ -26,6 +32,4 @@ player.onended = () => {
   player.src = `music/${tracks[index]}.mp3`;
   syncMusic();
 };
-document.addEventListener('visibilitychange', () => {
-  if (player.src) syncMusic();
-});
+document.addEventListener('visibilitychange', syncMusic);
