@@ -78,10 +78,10 @@ const sweep = (title, art, slack, extra = {}) => ({
 });
 
 export const LEVELS = [
-  yarn('Our Christmas Tree', 'snow', { spoolSize: [20, 36], shuffle: 1 }, {
+  yarn('Christmas Tree', 'snow', { spoolSize: [20, 36], shuffle: 1 }, {
     photo: 'art/Bear-and-Pico/our-christmas-tree.webp',
     chapter: 'A little Christmas',
-    note: 'The ideal Christmas tree, according to you.',
+    note: 'The ideal Christmas tree.',
   }),
   sweep('Liquid Gold', 'cider', 10, {
     photo: 'art/Bear-and-Pico/liquid-gold.webp',
@@ -260,7 +260,7 @@ export const LEVELS = [
   }),
   yarn('You and Me', 'together', { shuffle: 0, lapTime: 3.8, spoolSize: [65, 150] }, {
     photo: 'art/Bear-and-Pico/you-and-me.webp',
-    note: 'Every one of these pictures is really about this: you and me.',
+    note: 'My favorite adventure so far.',
   }),
 ];
 
