@@ -58,7 +58,7 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export const preferences = { snow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, vibration: true, sound: true };
+export const preferences = { snow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, vibration: true, sound: true, music: true };
 try { Object.assign(preferences, JSON.parse(localStorage.getItem('cottage.settings'))); } catch {}
 
 export function vibrate(ms) {

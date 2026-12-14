@@ -9,6 +9,7 @@ import { CatchGame } from './catch-game.js';
 import { SweepGame } from './sweep-game.js';
 import { Snow, drawCover, clamp, preferences, vibrate } from './util.js';
 import { ads, watchAd, bonus } from './ads.js';
+import { syncMusic } from './music.js';
 import { initSound, resetSound, sound } from './sound.js';
 
 initSound();
@@ -98,12 +99,14 @@ function showSettings() {
       try { localStorage.setItem('cottage.settings', JSON.stringify(preferences)); } catch {}
       if (key === 'snow') snowfall();
       else if (key === 'sound') resetSound();
+      else if (key === 'music') syncMusic();
       else vibrate(30);
     };
     return button;
   };
   dialog.append(h('div', { class: 'card' }, h('h2', { text: 'Settings' }),
-    toggle('sound', 'Sound effects'), toggle('snow', 'Snowfall'), toggle('vibration', 'Vibration'),
+    toggle('sound', 'Sound effects'), toggle('music', 'Music'),
+    toggle('snow', 'Snowfall'), toggle('vibration', 'Vibration'),
     h('button', { class: 'btn', text: 'Done', onclick: () => dialog.close() }),
     h('button', { class: 'link', text: 'Reset progress', onclick: () => {
       if (!confirm('Reset all levels and tutorials?')) return;
@@ -121,7 +124,7 @@ function showTitle() {
   const scr = h('div', { class: 'screen title' },
     h('h1', {}, h('img', { class: 'logo', src: 'art/cottage/logo.webp', alt: GAME_TITLE })),
     settingsButton(),
-    h('button', { class: 'btn big play', text: 'Play', onclick: showMap }));
+    h('button', { class: 'btn big play', text: 'Play', onclick: () => { syncMusic(); showMap(); } }));
   app.append(scr);
   snowfall();
 }

@@ -1,4 +1,5 @@
 import { resetSound } from './sound.js';
+import { syncMusic } from './music.js';
 
 // Completed rescue ads advance in this order. Keep the text as a fallback for playback errors.
 const spots = [
@@ -33,6 +34,7 @@ export function watchAd(reward, index = next) {
     <progress max="1" value="0"></progress><section></section>
     <footer><button class="btn" hidden></button></footer>`;
   document.body.append(box);
+  syncMusic();
   const screen = box.querySelector('section');
   const action = box.querySelector('footer button');
   const bar = box.querySelector('progress');
@@ -43,6 +45,7 @@ export function watchAd(reward, index = next) {
     video?.pause();
     box.close();
     box.remove();
+    syncMusic();
   }
   function finish() {
     if (finished || !box.open) return;
