@@ -7,6 +7,8 @@ const spots = [
   { name: 'Bear 2028', src: 'ads/bear-2028.mp4', icon: '🇺🇸', color: '#091e3b', line: 'Can we afford four more years of Pico?', pitch: 'Repeated leaks. Unprecedented waste.', tag: 'Bear 2028 • Restore law and order' },
   { name: 'Pico 2028', src: 'ads/pico-2028.mp4', icon: '🗳️', color: '#06366c', line: 'Too big for office?', pitch: 'Bear wants a bigger role in your home. He already takes up the entire couch.', tag: 'Pico 2028 • Think small.' },
   { name: 'Canis X7', src: 'ads/canis-x7.mp4', icon: '🚙', color: '#162331', line: 'The all-new Canis X7', pitch: 'Engineered to take you anywhere.', tag: 'Except the vet.' },
+  { name: 'K9 RAGE', src: 'ads/k9-rage.mp4', icon: '⚡', color: '#811526', line: 'Unleash your inner wolf!', pitch: '“I can hear colors.” — Bear, actual customer', tag: 'Now in Beef Blast!' },
+  { name: 'Hedgehogs. Not Even Once.', src: 'ads/hedgehogs.mp4', icon: '🦔', color: '#244452', line: 'Hedgehogs. Not even once.', pitch: '“I thought biting a hedgehog would make me look cool.” — Bear', tag: 'Hedgehog Awareness Foundation' },
   // Unused concepts stay out of the video rotation and gallery.
   { name: 'Teton Realty', icon: '🏔️', color: '#175145', line: 'Cabin for sale.', pitch: 'Two beds. Four paws. Absolutely no cats.', tag: 'Wyoming • Showings by sniff only' },
   { name: 'Elko After Dark', icon: '🎲', color: '#601634', line: 'Feeling lucky?', pitch: 'Double your treats at the only casino that accepts sticks.', tag: 'Elko, Nevada • No squirrels allowed' },
