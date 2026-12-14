@@ -9,7 +9,7 @@ import { CatchGame } from './catch-game.js';
 import { SweepGame } from './sweep-game.js';
 import { Snow, drawCover, clamp, preferences, vibrate } from './util.js';
 import { ads, watchAd, bonus } from './ads.js';
-import { setMusicChapter, syncMusic } from './music.js';
+import { setMusicScene, syncMusic } from './music.js';
 import { initSound, resetSound, sound } from './sound.js';
 
 initSound();
@@ -123,20 +123,17 @@ function showSettings() {
 
 function showTitle() {
   clear();
-  setMusicChapter();
   const scr = h('div', { class: 'screen title' },
     h('h1', {}, h('img', { class: 'logo', src: 'art/cottage/logo.webp', alt: GAME_TITLE })),
     settingsButton(),
     h('button', { class: 'btn big play', text: 'Play', onclick: () => navigate('map') }));
   app.append(scr);
-  syncMusic();
   snowfall();
 }
 
 let lastLevel = null;
 function showMap() {
   clear();
-  setMusicChapter();
   const list = h('div', { class: 'map' });
   // Levels and chapter titles stay hidden until reached; one mystery card hints at what's next.
   const reached = LEVELS.findIndex((_, i) => !isOpen(i));
@@ -206,7 +203,6 @@ async function drawThumb(cv, i, done, open) {
 async function startLevel(i) {
   lastLevel = i;
   clear();
-  setMusicChapter(LEVELS.slice(0, i + 1).findLast(level => level.chapter)?.chapter);
   const L = LEVELS[i];
   const stage = h('div', { class: 'stage' });
   const moves = h('span', { class: 'moves' });
@@ -361,6 +357,8 @@ let current;
 function render(route) {
   const index = LEVELS.findIndex((_, i) => levelId(i) === route.i);
   current = route;
+  const chapter = LEVELS.slice(0, index + 1).findLast(level => level.chapter)?.chapter;
+  setMusicScene(route.screen, chapter);
   switch (route.screen) {
     case 'title': return showTitle();
     case 'map': return showMap();
