@@ -65,7 +65,7 @@ export const PROTOTYPES = [
 // a horizontal run with that many cells. The source art stays intact for the reveal.
 const yarn = (id, title, art, difficulty = {}, extra = {}) => ({
   id, title, game: 'spool', pixelArt: 'art/puzzles/' + art + '.png',
-  difficulty: { spoolSize: [45, 125], lapTime: 4.6, shuffle: 2, ...difficulty, slots: YARN_SLOTS }, ...extra,
+  difficulty: { spoolSize: [45, 125], lapTime: 4.6, shuffle: 2, slots: YARN_SLOTS, ...difficulty }, ...extra,
 });
 // Broad bands of colour on Movie and Lavender still leave room to plan with four slots.
 const sand = (id, title, art, { slots = SAND_SLOTS, ...extra } = {}) => ({
@@ -108,22 +108,22 @@ export const LEVELS = [
 
   yarn(30, 'One Last Noodle', 'spaghetti', { spoolSize: [40, 108], shuffle: 1 }, {
     seed: 4, chapter: 'Love, according to Hollywood', photo: 'art/Bear-and-Pico/one-last-noodle.webp',
-    note: 'Bear and Pico in Lady and the Tramp (reimagined by ChatGPT).',
+    note: 'Bear and Pico in Lady and the Tramp.',
   }),
   sand(32, 'Out on the Lake', 'swans', {
     seed: 6, // A bottom-color-first strategy clears this early deal.
     photo: 'art/Bear-and-Pico/willow-lake.webp',
-    note: 'Bear and Pico in The Notebook (reimagined by ChatGPT).',
+    note: 'Bear and Pico in The Notebook.',
   }),
   yarn(31, 'I’m Flying', 'bow', { spoolSize: [45, 116], shuffle: 1, links: 1 }, {
     photo: 'art/Bear-and-Pico/im-flying.webp',
     lesson: ['Linked spools', 'Tap either spool at the front to send both. They ride together and need two parking spots until both are empty.'],
     seed: 494,
-    note: 'Bear and Pico in Titanic (reimagined by ChatGPT).',
+    note: 'Bear and Pico in Titanic.',
   }),
 
-  yarn(5, 'First Date', 'ramen', { spoolSize: [36, 100], shuffle: 1, links: 1 }, {
-    seed: 47517,
+  yarn(5, 'First Date', 'ramen', { slots: 4, spoolSize: [36, 100], shuffle: 15, links: 1 }, {
+    seed: 47595,
     chapter: 'How it all started', photo: 'art/Bear-and-Pico/taishoken-for-two.webp',
     note: 'Bear and Pico having ramen at Taishoken, where we first met.',
   }),
@@ -133,6 +133,7 @@ export const LEVELS = [
     seed: 55437, note: 'We have yet to break our tie in ping pong.',
   }),
   sand(7, 'Third Date', 'movie', {
+    seed: 63364,
     slots: 4,
     photo: 'art/Bear-and-Pico/third-date.webp',
     note: 'Bear and Pico watching Rental Family, one of the few movies you didn’t Wikipedia first.',
@@ -144,44 +145,45 @@ export const LEVELS = [
     note: 'The Salesforce Tower. I know how much you love this building.',
   }),
 
-  yarn(9, 'Down on the Farm', 'gothic-denim', { spoolSize: [36, 100], shuffle: 5, links: 2 }, {
-    seed: 79195, chapter: 'The museum of Bear & Pico', photo: 'art/Bear-and-Pico/american-gothic.png',
-    note: 'Bear and Pico in American Gothic by Grant Wood (reimagined by ChatGPT).',
+  yarn(9, 'Down on the Farm', 'gothic-denim', { spoolSize: [36, 100], shuffle: 18, links: 2 }, {
+    seed: 79820, chapter: 'The museum of Bear & Pico', photo: 'art/Bear-and-Pico/american-gothic.png',
+    note: 'Bear and Pico in American Gothic by Grant Wood.',
   }),
   sand(10, 'A Bad Day', 'scream', {
+    seed: 87111,
     photo: 'art/Bear-and-Pico/the-scream.webp',
     rocks: [[4, 23, 2], [3, 29, 2], [33, 37, 2]],
     lesson: ['Rock ledges', 'Watch the sand slide around the little stone ledges along the bridge. Follow the colors that reach the bottom.'],
-    note: 'Bear and Pico in The Scream by Edvard Munch (reimagined by ChatGPT).',
+    note: 'Bear and Pico in The Scream by Edvard Munch.',
   }),
   sweep(11, 'Something Shiny', 'pearl', 6, {
     photo: 'art/Bear-and-Pico/pearl-earring.webp',
     stones: [[15, 12], [16, 13], [16, 14]],
-    note: 'Bear and Pico in Girl with a Pearl Earring by Johannes Vermeer (reimagined by ChatGPT).',
+    note: 'Bear and Pico in Girl with a Pearl Earring by Johannes Vermeer.',
   }),
   sand(12, 'Surf’s Up', 'wave', {
     photo: 'art/Bear-and-Pico/the-great-wave.webp',
     rocks: [[16, 27, 2], [24, 27, 2], [32, 27, 2]],
-    note: 'Bear and Pico in The Great Wave off Kanagawa by Hokusai (reimagined by ChatGPT).',
+    note: 'Bear and Pico in The Great Wave off Kanagawa by Hokusai.',
   }),
   sweep(13, 'Deep Thoughts', 'thinker', 3, {
     photo: 'art/Bear-and-Pico/the-thinker.webp',
     stones: [[4, 20, 3], [10, 20, 4], [17, 20, 3]],
-    note: 'Bear and Pico as The Thinker by Auguste Rodin (reimagined by ChatGPT).',
+    note: 'Bear and Pico as The Thinker by Auguste Rodin.',
   }),
-  yarn(14, 'All In', 'poker', { links: 2 }, {
-    photo: 'art/Bear-and-Pico/poker-night.webp',
-    note: 'Bear and Pico in Dogs Playing Poker by Cassius Marcellus Coolidge (reimagined by ChatGPT).',
+  yarn(14, 'All In', 'poker', { slots: 4, shuffle: 18, links: 2 }, {
+    seed: 119415, photo: 'art/Bear-and-Pico/poker-night.webp',
+    note: 'Bear and Pico in Dogs Playing Poker by Cassius Marcellus Coolidge.',
   }),
   sand(15, 'Row, Row, Row', 'delaware', {
     photo: 'art/Bear-and-Pico/crossing-the-delaware.webp',
     rocks: [[9, 31, 2], [18, 31, 2], [27, 31, 2]],
-    note: 'Bear and Pico in Washington Crossing the Delaware by Emanuel Leutze (reimagined by ChatGPT).',
+    note: 'Bear and Pico in Washington Crossing the Delaware by Emanuel Leutze.',
   }),
-  yarn(16, 'Reaching Out', 'biscuit', { spoolSize: [36, 100], hidden: 3 }, {
-    seed: 134625, photo: 'art/Bear-and-Pico/creation-of-the-biscuit.png',
+  yarn(16, 'Reaching Out', 'biscuit', { slots: 4, shuffle: 16, spoolSize: [36, 100], links: 2, hidden: 3 }, {
+    seed: 135239, photo: 'art/Bear-and-Pico/creation-of-the-biscuit.png',
     lesson: ['Mystery spools', 'A question mark hides the yarn color. Send the spool in front to reveal it.'],
-    note: 'Bear and Pico in The Creation of Adam by Michelangelo (reimagined by ChatGPT).',
+    note: 'Bear and Pico in The Creation of Adam by Michelangelo.',
   }),
 
   sweep(17, 'Omakase', 'nigiri', 9, {
@@ -191,9 +193,9 @@ export const LEVELS = [
     lesson: ['On ice', 'Look for the glassy squares on the nigiri. One matching swipe cracks the ice. A second clears the color underneath.'],
     note: 'Some sushi, because I know it’s your favorite food.',
   }),
-  yarn(18, 'Sushi Masters', 'chefs', { shuffle: 5, links: 1, hidden: 4 }, {
+  yarn(18, 'Sushi Masters', 'chefs', { slots: 4, spoolSize: [30, 78], shuffle: 9, links: 1, hidden: 4 }, {
     photo: 'art/Bear-and-Pico/sushi-masters.webp',
-    seed: 150462,
+    seed: 150583,
     note: 'And some sushi with your dogs, because they’re cute.',
   }),
   sweep(19, 'The Meadery', 'mead', 6, {
@@ -202,6 +204,7 @@ export const LEVELS = [
     note: 'Just a random bottle of mead, since I’m running out of ideas.',
   }),
   sand(20, 'The Cider Mill', 'mill', {
+    seed: 166301,
     photo: 'art/Bear-and-Pico/the-cider-mill.webp',
     wet: [[11, 20, 5], [12, 21, 4], [22, 20, 6], [23, 21, 4], [17, 35, 7], [17, 36, 7]],
     lesson: ['Wet sand', 'The shiny patches move together. Clear the sand supporting a clump so it can drop toward the pails.'],
@@ -219,7 +222,8 @@ export const LEVELS = [
     note: 'A rose, just because.',
   }),
 
-  yarn(23, 'No Humans Allowed', 'drive', { frozen: 2 }, {
+  yarn(23, 'No Humans Allowed', 'drive', { slots: 4, shuffle: 18, frozen: 2 }, {
+    seed: 191008,
     photo: 'art/Bear-and-Pico/no-humans-allowed.webp',
     chapter: 'The great road trip',
     lesson: ['Frozen spools', 'Send other spools around the track to melt the ice. The number counts down with each spool you launch.'],
@@ -230,7 +234,8 @@ export const LEVELS = [
     rocks: [[6, 16, 2], [13, 16, 2], [20, 16, 2], [27, 16, 2]],
     note: 'Bear and Pico stop for Basque food in Nevada.',
   }),
-  yarn(25, 'Five-Star Stay', 'overnight', { frozen: 3 }, {
+  yarn(25, 'Five-Star Stay', 'overnight', { slots: 3, shuffle: 8, frozen: 3 }, {
+    seed: 206992,
     photo: 'art/Bear-and-Pico/five-star-stay.webp',
     note: 'Bear snores all night in the car.',
   }),
@@ -240,7 +245,7 @@ export const LEVELS = [
     note: 'A deluxe meal at Culver’s, of course.',
   }),
   sand(27, 'Finally Here', 'cabin', {
-    seed: 221835,
+    seed: 221837,
     photo: 'art/Bear-and-Pico/finally-here.webp',
     rocks: [[10, 15, 2], [14, 22], [19, 22], [33, 26]],
     wet: [[5, 27, 4], [5, 28, 4], [20, 27, 4], [20, 28, 4]],
