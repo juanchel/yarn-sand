@@ -46,7 +46,12 @@ function fall(a, N, x, y, d, spread) {
       const nx = x + s * k;
       if (nx < 0 || nx >= N) break;
       if (k > 1 && a[i + s * (k - 1)] !== EMPTY) break; // the path along the row must be open
-      if (a[b + s * k] === EMPTY) { a[b + s * k] = a[i]; a[i] = EMPTY; return true; }
+      if (a[b + s * k] !== EMPTY) continue;
+      // Reserve the gap for a dry grain directly above, even if we scan it last.
+      // Rocks and wet clumps don't take individual falls.
+      const above = a[i + s * k];
+      if (above !== EMPTY && above !== ROCK && !(above & WET)) break;
+      a[b + s * k] = a[i]; a[i] = EMPTY; return true;
     }
   }
   return false;

@@ -1,11 +1,28 @@
 // Checks Sand Catch rules and deals on the hand-built pictures.  Run: node tools/catch-check.mjs
 import {
-  BUILT, create, clone, play, status, audit, legalMoves, remaining, makeDeal, runAgent, agents, explain, colorNames,
+  BUILT, EMPTY, create, clone, play, status, audit, legalMoves, remaining, makeDeal, runAgent, agents, explain, colorNames,
 } from '../js/catch-core.js';
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL', msg); } };
 const t0 = Date.now();
+
+// A passing pail should catch only the bottom zero when the middle one can fall.
+// Without that one, a corner zero should still slide into the gap.
+for (const direction of [0, 1]) {
+  for (const middle of [1, EMPTY]) {
+    const cells = Uint8Array.of(EMPTY, EMPTY, EMPTY, 0, middle, 0, 1, 0, 1);
+    const grid = { size: 3, cells, palette: [[0, 0, 0], [255, 255, 255]] };
+    const s = create(grid, { columns: [[{ id: 0, color: 0, need: 3 }]] }, { slots: 1, reach: 3 });
+    s.it = direction;
+    const { got } = play(s, 0);
+    if (middle === 1) {
+      ok(got === 1 && s.a.slice(3).join() === [0, EMPTY, 0, 1, 1, 1].join(), 'straight drop has priority');
+    } else {
+      ok(got === 3, 'uncontested diagonal slides still drain');
+    }
+  }
+}
 
 for (const [name, make] of Object.entries(BUILT)) {
   const grid = make();

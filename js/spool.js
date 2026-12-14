@@ -306,7 +306,9 @@ function drawStitch(k, top, side, x, y, u) {
   k.drawImage(top, x * u, y0, u, h);
 }
 
-function stitchSprite(col, u) {
+function stitchSprite(color, u, recessed = false) {
+  // Add a little reflected light even to near-black wool. Keep the exposed sides darker.
+  const col = color.map(c => (c + (255 - c) * 0.12) * (recessed ? 0.8 : 1));
   const cv = canvasOf(u, u * 1.2);
   const g = cv.getContext('2d');
   for (const side of [-1, 1]) {
@@ -315,13 +317,13 @@ function stitchSprite(col, u) {
     g.rotate(side * 0.5);
     const rx = u * 0.25, ry = u * 0.56;
     const gr = g.createLinearGradient(-rx, 0, rx, 0);
-    gr.addColorStop(0, rgb(shade(col, 0.6)));
-    gr.addColorStop(0.45, rgb(shade(col, 1.18)));
-    gr.addColorStop(1, rgb(shade(col, 0.72)));
+    gr.addColorStop(0, rgb(shade(col, 0.78)));
+    gr.addColorStop(0.45, rgb(shade(col, 1.25)));
+    gr.addColorStop(1, rgb(shade(col, 0.88)));
     g.fillStyle = gr;
     g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, TAU); g.fill();
     if (u >= 5) {
-      g.strokeStyle = rgb(shade(col, 0.42), 0.85);
+      g.strokeStyle = rgb(shade(col, 0.55), 0.7);
       g.lineWidth = Math.max(0.6, u * 0.05);
       g.stroke();
       g.strokeStyle = rgb(shade(col, 0.72), 0.75);
@@ -526,7 +528,7 @@ export class SpoolGame {
     this.u = u;
     const size = P * dpr;
     this.sprites = this.pal.map((col) => stitchSprite(col, u));
-    this.sides = this.pal.map((col) => stitchSprite(shade(col, 0.68), u));
+    this.sides = this.pal.map((col) => stitchSprite(col, u, true));
     const ghost = stitchSprite([92, 62, 54], u);
     this.base = canvasOf(size, size);
     const b = this.base.getContext('2d');
@@ -1496,7 +1498,7 @@ export function knitCanvas(grid, px) {
   const { size: N, palette, cells } = grid;
   const u = px / N;
   const sprites = palette.map((col) => stitchSprite(col, u));
-  const sides = palette.map((col) => stitchSprite(shade(col, 0.68), u));
+  const sides = palette.map((col) => stitchSprite(col, u, true));
   const cv = canvasOf(px, px);
   const k = cv.getContext('2d');
   k.fillStyle = '#3a2420';
