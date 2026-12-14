@@ -76,7 +76,8 @@ export class CatchGame {
     this.names = C.colorNames(this.pal);
     // Speed up playback together with the pail flights. Changing the ticks per lap
     // or the landing delay would change which grains the authored routes collect.
-    this.pace = diff.pace ?? 1;
+    // Keep the time to fall a full board constant as campaign grids grow.
+    this.pace = (diff.pace ?? 1) * this.N / (diff.paceReferenceSize ?? this.N);
     this.tps = diff.sandSpeed ?? 21;
     const slots = diff.slots ?? 4;
     const lap = diff.lapTicks ?? Math.max(slots * 8, Math.round((this.tps * (diff.lapTime ?? 5.5)) / slots) * slots);

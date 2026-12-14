@@ -70,7 +70,7 @@ const yarn = (title, art, difficulty = {}, extra = {}) => ({
 // Broad bands of colour on Movie and Lavender still leave room to plan with four slots.
 const sand = (title, art, { slots = SAND_SLOTS, ...extra } = {}) => ({
   title, game: 'catch', pixelArt: 'art/puzzles/' + art + '.png',
-  difficulty: { slots, pace: 1.4, lapTicks: PAIL_LAP_TICKS, route: pailRoutes[art] }, ...extra,
+  difficulty: { slots, pace: 1.4, paceReferenceSize: 32, lapTicks: PAIL_LAP_TICKS, route: pailRoutes[art] }, ...extra,
 });
 const sweep = (title, art, slack, extra = {}) => ({
   title, game: 'sweep', pixelArt: 'art/puzzles/' + art + '.png',
@@ -93,7 +93,8 @@ export const LEVELS = [
     lesson: ['Sand Catch', 'Tap a front pail that matches the sand along the bottom. Each pail rides until it fills. Leave room for the next color.'],
     note: 'I’ve yet to get you real roses, so please accept these virtual ones.',
   }),
-  yarn('Christmas Tree 2', 'tinsel', { shuffle: 1 }, {
+  yarn('Christmas Tree 2', 'tinsel', { spoolSize: [40, 110], shuffle: 1 }, {
+    seed: 6, // Snow in the first drawer and tree shadow in the second.
     photo: 'art/Bear-and-Pico/apparently-too-much.webp',
     note: 'The actual ideal Christmas tree.',
   }),
@@ -102,7 +103,7 @@ export const LEVELS = [
     note: 'Fine, you win. The dogs probably would’ve gone ham on the ornaments anyway.',
   }),
 
-  yarn('First Date', 'ramen', { shuffle: 1, links: 1 }, {
+  yarn('First Date', 'ramen', { spoolSize: [36, 100], shuffle: 1, links: 1 }, {
     seed: 47517,
     chapter: 'How it all started', photo: 'art/Bear-and-Pico/taishoken-for-two.webp',
     lesson: ['Linked spools', 'Tap either spool at the front to send both. They ride together and need two parking spots until both are empty.'],
@@ -125,7 +126,7 @@ export const LEVELS = [
     note: 'The Salesforce Tower. I know how much you love this building.',
   }),
 
-  yarn('Down on the Farm', 'gothic-denim', { shuffle: 5, links: 2 }, {
+  yarn('Down on the Farm', 'gothic-denim', { spoolSize: [36, 100], shuffle: 5, links: 2 }, {
     seed: 79195, chapter: 'The museum of Bear & Pico', photo: 'art/Bear-and-Pico/american-gothic.png',
     note: 'Bear and Pico in American Gothic by Grant Wood (reimagined by ChatGPT).',
   }),
@@ -159,7 +160,7 @@ export const LEVELS = [
     rocks: [[9, 31, 2], [18, 31, 2], [27, 31, 2]],
     note: 'Bear and Pico in Washington Crossing the Delaware by Emanuel Leutze (reimagined by ChatGPT).',
   }),
-  yarn('Reaching Out', 'biscuit', { hidden: 3 }, {
+  yarn('Reaching Out', 'biscuit', { spoolSize: [36, 100], hidden: 3 }, {
     seed: 134625, photo: 'art/Bear-and-Pico/creation-of-the-biscuit.png',
     lesson: ['Mystery spools', 'A question mark hides the yarn color. Send the spool in front to reveal it.'],
     note: 'Bear and Pico in The Creation of Adam by Michelangelo (reimagined by ChatGPT).',
@@ -238,7 +239,7 @@ export const LEVELS = [
     note: 'A starry night over the Tetons.',
   }),
 
-  yarn('One Last Noodle', 'spaghetti', { links: 2, hidden: 3 }, {
+  yarn('One Last Noodle', 'spaghetti', { spoolSize: [36, 100], links: 2, hidden: 3 }, {
     chapter: 'Love, according to Hollywood', photo: 'art/Bear-and-Pico/one-last-noodle.webp',
     note: 'Bear and Pico in Lady and the Tramp (reimagined by ChatGPT).',
   }),
@@ -258,7 +259,7 @@ export const LEVELS = [
     chapter: 'Merry Christmas',
     note: 'Bear and Pico, home for Christmas.',
   }),
-  yarn('You and Me', 'together', { shuffle: 0, lapTime: 3.8, spoolSize: [65, 150] }, {
+  yarn('You and Me', 'together', { shuffle: 0, lapTime: 3.8, spoolSize: [52, 120] }, {
     photo: 'art/Bear-and-Pico/you-and-me.webp',
     note: 'My favorite adventure so far.',
   }),
