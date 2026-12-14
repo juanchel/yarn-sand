@@ -58,7 +58,11 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+export const preferences = { snow: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, vibration: true };
+try { Object.assign(preferences, JSON.parse(localStorage.getItem('cottage.settings'))); } catch {}
+
 export function vibrate(ms) {
+  if (!preferences.vibration) return;
   try { navigator.vibrate?.(ms); } catch { /* not supported */ }
 }
 
@@ -131,7 +135,7 @@ export class Snow {
   draw(dt) {
     const r = this.parent.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (this.cv.width !== Math.round(r.width * dpr)) {
+    if (this.cv.width !== Math.round(r.width * dpr) || this.cv.height !== Math.round(r.height * dpr)) {
       this.cv.width = Math.round(r.width * dpr);
       this.cv.height = Math.round(r.height * dpr);
     }

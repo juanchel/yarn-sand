@@ -22,8 +22,7 @@ import { pailRoutes, PAIL_LAP_TICKS } from './pail-routes.js';
 //                          cells to slide into), buckets [min, max] per set, par [min, max] drags
 //                          wanted for the first set (+1 each later set), spread (how flat sand slumps)
 
-export const GAME_TITLE = 'Yarn & Sand';
-export const SUBTITLE = 'A little puzzle game, made just for you.';
+export const GAME_TITLE = 'Puzzle Cottage';
 
 const YARN_SLOTS = 5;
 const SAND_SLOTS = 5;

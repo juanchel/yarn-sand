@@ -5,6 +5,7 @@ import { extname, join, normalize } from 'node:path';
 
 const root = process.cwd();
 const types = {
+  '.webmanifest': 'application/manifest+json',
   '.mp4': 'video/mp4', '.webm': 'video/webm',
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',

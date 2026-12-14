@@ -1,13 +1,13 @@
 // Screens and level flow: title, level map, game, reveal, finale.
 
-import { LEVELS as campaign, PROTOTYPES, GAME_TITLE, SUBTITLE, FINALE } from './levels.js';
+import { LEVELS as campaign, PROTOTYPES, GAME_TITLE, FINALE } from './levels.js';
 import { loadSource, imageToGrid, pixelArtGrid, gridCanvas } from './convert.js';
 import { SpoolGame, knitCanvas } from './spool.js';
 import { FrostGame } from './frost.js';
 import { SandGame } from './sand.js';
 import { CatchGame } from './catch-game.js';
 import { SweepGame } from './sweep-game.js';
-import { Snow, drawCover, clamp } from './util.js';
+import { Snow, drawCover, clamp, preferences, vibrate } from './util.js';
 import { ads, watchAd, bonus } from './ads.js';
 
 const app = document.getElementById('app');
@@ -72,16 +72,53 @@ function clear() {
   app.innerHTML = '';
 }
 
+function snowfall() {
+  snow?.destroy();
+  snow = null;
+  const screen = app.querySelector('.title, .levels, .finale');
+  if (preferences.snow && screen) snow = new Snow(screen, screen.matches('.finale') ? 95 : 48);
+}
+
+function settingsButton() {
+  return h('button', { class: 'icon settings', 'aria-label': 'Settings', onclick: showSettings,
+    html: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="9" stroke-width="4" stroke-dasharray="4.1 2.97"/></svg>' });
+}
+
+function showSettings() {
+  const dialog = h('dialog', { class: 'preferences', 'aria-label': 'Settings' });
+  const toggle = (key, label) => {
+    const button = h('button', { class: 'toggle', role: 'switch', 'aria-checked': preferences[key], text: label });
+    button.onclick = () => {
+      preferences[key] = !preferences[key];
+      button.setAttribute('aria-checked', preferences[key]);
+      try { localStorage.setItem('cottage.settings', JSON.stringify(preferences)); } catch {}
+      if (key === 'snow') snowfall();
+      else vibrate(30);
+    };
+    return button;
+  };
+  dialog.append(h('div', { class: 'card' }, h('h2', { text: 'Settings' }),
+    toggle('snow', 'Snowfall'), toggle('vibration', 'Vibration'),
+    h('button', { class: 'btn', text: 'Done', onclick: () => dialog.close() }),
+    h('button', { class: 'link', text: 'Reset progress', onclick: () => {
+      if (!confirm('Reset all levels and tutorials?')) return;
+      progress.done = {}; progress.lessons = {}; lastLevel = null; save();
+      dialog.close();
+      showTitle();
+    } })));
+  dialog.onclose = () => dialog.remove();
+  app.append(dialog);
+  dialog.showModal();
+}
+
 function showTitle() {
   clear();
   const scr = h('div', { class: 'screen title' },
-    h('div', { class: 'title-inner' },
-      h('div', { class: 'logo' }, '🧶'),
-      h('h1', { text: GAME_TITLE }),
-      h('p', { class: 'sub', text: SUBTITLE }),
-      h('button', { class: 'btn big', text: 'Play', onclick: showMap })));
+    h('h1', {}, h('img', { class: 'logo', src: 'art/cottage/logo.webp', alt: GAME_TITLE })),
+    settingsButton(),
+    h('button', { class: 'btn big play', text: 'Play', onclick: showMap }));
   app.append(scr);
-  snow = new Snow(scr, 50);
+  snowfall();
 }
 
 let lastLevel = null;
@@ -116,23 +153,22 @@ function showMap() {
     drawThumb(thumb, i, done, open);
     return false;
   });
-  app.append(h('div', { class: 'screen' },
+  app.append(h('div', { class: 'screen levels' },
     h('header', { class: 'bar' },
       h('button', { class: 'icon', text: '←', 'aria-label': 'Back', onclick: showTitle }),
-      h('div', { class: 'bar-title', text: GAME_TITLE })),
+      h('div', { class: 'bar-title', text: 'Levels' }),
+      h('span', { class: 'tally', text: `★ ${LEVELS.filter((_, i) => isDone(i)).length} / ${LEVELS.length}` }),
+      settingsButton()),
     h('div', { class: 'scroll' }, list,
-      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn gallery-btn', text: '▶ Ad gallery', onclick: showGallery }) : null,
-      h('button', {
-        class: 'link', text: 'Reset progress',
-        onclick: () => { if (confirm('Reset all progress?')) { progress.done = {}; progress.lessons = {}; lastLevel = null; save(); showMap(); } },
-      }))));
+      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn gallery-btn', text: '▶ Ad gallery', onclick: showGallery }) : null)));
+  snowfall();
   const focus = lastLevel ?? (unlockAll ? 0 : LEVELS.findIndex((_, i) => !isDone(i)));
   if (focus > 1) list.querySelectorAll('.node')[focus].scrollIntoView({ block: 'center' });
 }
 
 async function drawThumb(cv, i, done, open) {
   const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#2b221e';
+  ctx.fillStyle = '#143666';
   ctx.fillRect(0, 0, 144, 144);
   if (!open) {
     ctx.font = '56px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -241,7 +277,7 @@ function showGallery() {
       h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
       h('div', { class: 'bar-title', text: 'Ad gallery' })),
     h('div', { class: 'scroll' }, h('div', { class: 'map' },
-      ads.map((ad, i) => h('button', { class: 'node', text: '▶  ' + ad.name, onclick: () => watchAd(null, i) }))))));
+      ads.map((ad, i) => h('button', { class: 'node spot', text: ad.name, onclick: () => watchAd(null, i) }))))));
 }
 
 async function showReveal(i) {
@@ -297,7 +333,7 @@ function showFinale() {
       h('p', { class: 'note', text: FINALE.message }),
       h('button', { class: 'btn', text: 'Back to the map', onclick: showMap })));
   app.append(scr);
-  snow = new Snow(scr, 110);
+  snowfall();
 }
 
 if (prototypes) showMap();

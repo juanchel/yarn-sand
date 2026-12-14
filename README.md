@@ -1,4 +1,4 @@
-# Yarn & Sand
+# Puzzle Cottage
 
 A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, including as stand-ins for the couple on dates and a road trip. The tone is affectionate and a little ridiculous. Keep real photos of the couple out of the game.
 
