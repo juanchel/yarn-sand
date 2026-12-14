@@ -88,7 +88,18 @@ let lastLevel = null;
 function showMap() {
   clear();
   const list = h('div', { class: 'map' });
-  LEVELS.forEach((L, i) => {
+  // Levels and chapter titles stay hidden until reached; one mystery card hints at what's next.
+  const reached = LEVELS.findIndex((_, i) => !isOpen(i));
+  LEVELS.some((L, i) => {
+    if (i === reached) {
+      const lock = h('canvas', { class: 'thumb', width: 144, height: 144 });
+      drawThumb(lock, i, false, false);
+      list.append(h('div', { class: 'node locked' }, lock,
+        h('div', { class: 'node-text' },
+          h('div', { class: 'node-title', text: `${i + 1}. ???` }),
+          h('div', { class: 'node-sub', text: 'Finish the level above to unlock' }))));
+      return true;
+    }
     if (L.chapter) list.append(h('h2', { class: 'chapter', text: L.chapter }));
     const done = isDone(i), open = isOpen(i), last = i === LEVELS.length - 1;
     const thumb = h('canvas', { class: 'thumb', width: 144, height: 144 });
@@ -103,6 +114,7 @@ function showMap() {
       h('div', { class: 'node-title', text: `${i + 1}. ${L.title || 'Level ' + (i + 1)}` }),
       h('div', { class: 'node-sub', text: `${kind}${last ? ' · Finale' : ''} · ${status}` }))));
     drawThumb(thumb, i, done, open);
+    return false;
   });
   app.append(h('div', { class: 'screen' },
     h('header', { class: 'bar' },

@@ -6,7 +6,7 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 
 1. Pull the latest `main`. Run `node dev-server.mjs` from the repository root on a trusted network. No build or package install is needed for the game.
 2. Open [the unlocked level map](http://localhost:8123/?all) and select **Ad gallery**. The normal [game](http://localhost:8123/) unlocks the gallery after the last level. Use a separate browser profile for test progress.
-3. Look at the [campaign sheet](art/campaign-preview.png) and the [painted references](art/Bear-and-Pico/). The sheet shows the actual puzzle compositions in order.
+3. Compare the [puzzle sheet](art/campaign-preview.png) with the [paintings](art/reveals-preview.webp) in level order. The [artwork folder](art/Bear-and-Pico/) contains the full-size illustrations and reference paintings.
 4. The approved exports live in `ads/`. Keep ComfyUI projects and working renders outside the game directory.
 
 ## Casting and look
@@ -42,50 +42,50 @@ Completed rewarded views follow the table in order, looping from **Hedgehogs. No
 
 ## High-resolution reveals
 
-**4 of 35 are wired.** The 31 open entries below use their pixel art until an illustration is added. The fifth painted file, `starry-tetons.png`, includes the dogs. Keep it as a style reference. Level 30 should be a landscape with **no dogs**.
+**All 35 levels have painted reveals.** The [puzzle sheet](art/campaign-preview.png) and the [painting sheet](art/reveals-preview.webp) follow the same order. The original `taishoken.png`, `spaghetti-date.png` and `starry-tetons.png` remain available as references.
 
-Make square illustrations. The four existing ones are 1254 × 1254. Match the broad shapes and color placement of the corresponding puzzle so the crossfade feels intentional. The reveal can use full color. Save a clean web export under `art/Bear-and-Pico/` and add a `photo` path in the campaign's `LEVELS` array in [js/levels.js](js/levels.js). For Yarn this goes in the fourth argument, Sand the third and Sweep the fourth. Preserve existing notes, seeds and layouts. Check the map thumbnail and the win transition in [js/main.js](js/main.js).
+For replacement art, match the puzzle’s broad shapes and color placement so the crossfade feels natural. The current paintings are 1254 × 1254 pixels. Save clean square exports under `art/Bear-and-Pico/`. Set `photo` in [js/levels.js](js/levels.js) in the fourth argument for Yarn and Sweep or the third for Sand. Check the win transition and the completed map thumbnail, then refresh the painting sheet.
 
-| Level | Puzzle file stem | Reveal brief |
-| --- | --- | --- |
-| 1 | snow | A simple snowy white tree, entirely bare. No star, ornament or tinsel. |
-| 2 | cider | Glowing apple cider, red apple, East Bay Blindwood inspiration. |
-| 3 | flowers | One lush red rose surrounded by lavender. |
-| 4 | tinsel | The extravagant counterproposal. Ornaments, top star and spiraling tinsel. |
-| 5 | chaos | Two guilty faces tangled in Christmas decorations. |
-| 6 | ramen | Ready · Taishoken ramen date. |
-| 7 | spin | Private ping-pong room at SPIN SF. Tie score. |
-| 8 | movie | The two dogs in theater seats, popcorn, a little heart on screen. |
-| 9 | tower | Salesforce Tower towering absurdly high above the fog at sunset. |
-| 10 | gothic-denim | Ready · American Gothic. |
-| 11 | scream | Bear's exaggerated open-mouthed Scream on the bridge. |
-| 12 | pearl | Pico looks over his shoulder in a blue wrap and pearl. |
-| 13 | wave | Tiny boat with both dogs beneath the Great Wave. |
-| 14 | thinker | Bear in a contemplative sculptural pose. |
-| 15 | poker | Both dogs in sunglasses holding spectacularly bad hands. |
-| 16 | delaware | Bear leads the crossing with Pico in the boat. |
-| 17 | biscuit | Ready · Divine Biscuit. |
-| 18 | nigiri | Chef's choice assortment of different nigiri on a dark tray. |
-| 19 | chefs | Bear and Pico run the sushi counter. |
-| 20 | mead | Golden mead jug and honey. |
-| 21 | mill | Dogs at an apple press surrounded by apples. |
-| 22 | lavender | Rows of lavender receding toward the sunset. |
-| 23 | rose | One deep red rose against dark foliage. |
-| 24 | drive | Dogs take a rented sedan on a fall road trip. |
-| 25 | elko | Star Hotel, the Basque dinner stop in Elko, Nevada. |
-| 26 | overnight | Both asleep in the sedan at a Nevada gas station under the moon. |
-| 27 | burger | Culver's burger break. |
-| 28 | cabin | Dogs facing a low wooden cabin with wide front windows in golden Wyoming sagebrush. |
-| 29 | wine | Two glasses above Jackson Town Square, antler arch below. |
-| 30 | tetons | Starry Night sky over the jagged Tetons. Landscape only. |
-| 31 | spaghetti | Ready · One Last Noodle. |
-| 32 | bow | Dogs at the bow of an ocean liner, ears in the wind. |
-| 33 | swans | Dogs in a rowboat among swans and hanging trees. |
-| 34 | winter | Snowy cabin glowing from within on Christmas night. |
-| 35 | together | Both dogs from behind, leaning together before the sunset mountains. |
+| Level | Puzzle | Painting | Scene |
+| --- | --- | --- | --- |
+| 1 | [snow](art/puzzles/snow.png) | [Our Christmas Tree](art/Bear-and-Pico/our-christmas-tree.webp) | A simple snowy white tree, entirely bare. No star, ornament or tinsel. |
+| 2 | [cider](art/puzzles/cider.png) | [Liquid Gold](art/Bear-and-Pico/liquid-gold.webp) | Glowing apple cider, red apple, East Bay Blindwood inspiration. |
+| 3 | [flowers](art/puzzles/flowers.png) | [Just Because](art/Bear-and-Pico/just-because.webp) | One lush red rose surrounded by lavender. |
+| 4 | [tinsel](art/puzzles/tinsel.png) | [Apparently Too Much](art/Bear-and-Pico/apparently-too-much.webp) | The extravagant counterproposal. Ornaments, top star and spiraling tinsel. |
+| 5 | [chaos](art/puzzles/chaos.png) | [Silent Night](art/Bear-and-Pico/silent-night.webp) | Two guilty faces tangled in Christmas decorations. |
+| 6 | [ramen](art/puzzles/ramen.png) | [First Date](art/Bear-and-Pico/taishoken-for-two.webp) | Bear and Pico with two bowls of ramen at Taishoken. |
+| 7 | [spin](art/puzzles/spin.png) | [Second Date](art/Bear-and-Pico/second-date.webp) | Private ping-pong room at SPIN SF. Tie score. |
+| 8 | [movie](art/puzzles/movie.png) | [Third Date](art/Bear-and-Pico/third-date.webp) | The two dogs in theater seats, popcorn, a little heart on screen. |
+| 9 | [tower](art/puzzles/tower.png) | [Above the Clouds](art/Bear-and-Pico/above-the-clouds.webp) | Salesforce Tower towering absurdly high above the fog at sunset. |
+| 10 | [gothic-denim](art/puzzles/gothic-denim.png) | [American Gothic](art/Bear-and-Pico/american-gothic.png) | Pico and Bear in denim in front of the farmhouse. |
+| 11 | [scream](art/puzzles/scream.png) | [The Scream](art/Bear-and-Pico/the-scream.webp) | Bear's exaggerated open-mouthed Scream on the bridge. |
+| 12 | [pearl](art/puzzles/pearl.png) | [The Pearl Earring](art/Bear-and-Pico/pearl-earring.webp) | Pico in blue and gold with a single pearl earring. |
+| 13 | [wave](art/puzzles/wave.png) | [The Great Wave](art/Bear-and-Pico/the-great-wave.webp) | Tiny boat with both dogs beneath the Great Wave. |
+| 14 | [thinker](art/puzzles/thinker.png) | [The Thinker](art/Bear-and-Pico/the-thinker.webp) | Bear resting his muzzle on one paw. |
+| 15 | [poker](art/puzzles/poker.png) | [Poker Night](art/Bear-and-Pico/poker-night.webp) | Both dogs in sunglasses holding spectacularly bad hands. |
+| 16 | [delaware](art/puzzles/delaware.png) | [The Delaware](art/Bear-and-Pico/crossing-the-delaware.webp) | Bear and Pico crossing the river in a rowboat. |
+| 17 | [biscuit](art/puzzles/biscuit.png) | [Divine Biscuit](art/Bear-and-Pico/creation-of-the-biscuit.png) | Pico reaching out of the clouds with a biscuit for Bear. |
+| 18 | [nigiri](art/puzzles/nigiri.png) | [Omakase](art/Bear-and-Pico/omakase.webp) | Chef's choice assortment of different nigiri on a dark tray. |
+| 19 | [chefs](art/puzzles/chefs.png) | [Sushi Masters](art/Bear-and-Pico/sushi-masters.webp) | Bear and Pico run the sushi counter. |
+| 20 | [mead](art/puzzles/mead.png) | [The Meadery](art/Bear-and-Pico/the-meadery.webp) | Golden mead jug and honey. |
+| 21 | [mill](art/puzzles/mill.png) | [The Cider Mill](art/Bear-and-Pico/the-cider-mill.webp) | Dogs at an apple press surrounded by apples. |
+| 22 | [lavender](art/puzzles/lavender.png) | [Lavender Fields](art/Bear-and-Pico/lavender-fields.webp) | Rows of lavender receding toward the sunset. |
+| 23 | [rose](art/puzzles/rose.png) | [A Rose for You](art/Bear-and-Pico/a-rose-for-you.webp) | One deep red rose against dark foliage. |
+| 24 | [drive](art/puzzles/drive.png) | [No Humans Allowed](art/Bear-and-Pico/no-humans-allowed.webp) | Dogs take a rented sedan on a fall road trip. |
+| 25 | [elko](art/puzzles/elko.png) | [Dinner in Elko](art/Bear-and-Pico/dinner-in-elko.webp) | Star Hotel, the Basque dinner stop in Elko, Nevada. |
+| 26 | [overnight](art/puzzles/overnight.png) | [Five-Star Stay](art/Bear-and-Pico/five-star-stay.webp) | Both asleep in the sedan at a Nevada gas station under the moon. |
+| 27 | [burger](art/puzzles/burger.png) | [A Quick Pit Stop](art/Bear-and-Pico/a-quick-pit-stop.webp) | Culver's burger break. |
+| 28 | [cabin](art/puzzles/cabin.png) | [Finally Here](art/Bear-and-Pico/finally-here.webp) | Dogs facing a low wooden cabin with wide front windows in golden Wyoming sagebrush. |
+| 29 | [wine](art/puzzles/wine.png) | [Tasting Notes](art/Bear-and-Pico/tasting-notes.webp) | Two glasses above Jackson Town Square, antler arch below. |
+| 30 | [tetons](art/puzzles/tetons.png) | [Starry Tetons](art/Bear-and-Pico/starry-tetons-landscape.webp) | The Teton range beneath a swirling night sky. |
+| 31 | [spaghetti](art/puzzles/spaghetti.png) | [One Last Noodle](art/Bear-and-Pico/one-last-noodle.webp) | Bear and Pico sharing a strand of spaghetti by the water. |
+| 32 | [bow](art/puzzles/bow.png) | [I’m Flying](art/Bear-and-Pico/im-flying.webp) | Dogs at the bow of an ocean liner, ears in the wind. |
+| 33 | [swans](art/puzzles/swans.png) | [The Notebook](art/Bear-and-Pico/willow-lake.webp) | Bear and Pico in a wooden boat with swans under the willows. |
+| 34 | [winter](art/puzzles/winter.png) | [Home for Christmas](art/Bear-and-Pico/home-for-christmas.webp) | Snowy cabin glowing from within on Christmas night. |
+| 35 | [together](art/puzzles/together.png) | [You and Me](art/Bear-and-Pico/you-and-me.webp) | Both dogs from behind, leaning together before the sunset mountains. |
 
 ## Keep gameplay stable during art production
 
-The main campaign lives in `LEVELS`. The separate `PROTOTYPES` array, older design notes and experimental pages are historical. Preserve the level order because progress uses indices. Yarn starts with five parking spots and Sand with four belt slots throughout. Harder boards use more colors and mechanics. Level 7 is deliberately challenging to introduce rescue ads. Yarn rescues add two spots, Sand gets magnet pails and Sweep gets extra brushes.
+The main campaign lives in `LEVELS`. The separate `PROTOTYPES` array, older design notes and experimental pages are historical. Preserve the level order because progress uses indices. Yarn starts with five parking spots. Sand has five belt slots except on Third Date (8) and Lavender Fields (22), which use four. Harder boards use more colors and mechanics. Level 7 is deliberately challenging to introduce rescue ads. Yarn rescues add two spots, Sand gets magnet pails and Sweep gets extra brushes.
 
-The PNGs under `art/puzzles/` are playable data. Never overwrite them with high-resolution exports. Palette order, obstacle coordinates and the precomputed four-slot Sand solutions in `js/pail-routes.js` depend on them. If changing gameplay later, recheck solvability. For a reveal-only change, leave the board and its settings alone.
+The PNGs under `art/puzzles/` are playable data. Never overwrite them with high-resolution exports. Palette order, obstacle coordinates and the precomputed Sand solutions in `js/pail-routes.js` depend on them. Adjust Sand speed with `pace` to preserve the 116 simulation ticks per lap. Recheck solvability after changing slot counts or game rules. For a reveal-only change, leave the board and its settings alone.

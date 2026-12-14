@@ -1,6 +1,6 @@
 // Sand Catch for the main campaign: the rules live in catch-core.js, this is the show.
 //
-// The picture is coloured sand in a wooden frame. Under it a conveyor belt carries four
+// The picture is coloured sand in a wooden frame. Under it a conveyor belt carries
 // cradles from left to right, round and round. Tapping a front pail in the tray drops it into
 // the next free cradle; as it rides along it catches its colour from the few columns of sand
 // just above it. Grains hop down into the pail, the sand above slumps, and a full pail pops
@@ -73,11 +73,12 @@ export class CatchGame {
     this.N = grid.size;
     this.pal = grid.palette;
     this.names = C.colorNames(this.pal);
-    // sandSpeed: sand steps per second (how fast it falls and pours). lapTime: seconds per
-    // belt lap. The belt's lap, in sand steps, is rounded so the four cradles stay evenly spaced.
+    // Speed up playback together with the pail flights. Changing the ticks per lap
+    // or the landing delay would change which grains the authored routes collect.
+    this.pace = diff.pace ?? 1;
     this.tps = diff.sandSpeed ?? 21;
     const slots = diff.slots ?? 4;
-    const lap = Math.max(slots * 8, Math.round((this.tps * (diff.lapTime ?? 5.5)) / slots) * slots);
+    const lap = diff.lapTicks ?? Math.max(slots * 8, Math.round((this.tps * (diff.lapTime ?? 5.5)) / slots) * slots);
     // a pail starts catching a moment after it lands on the belt, not the instant it is tapped
     const delay = Math.ceil((FLY + 0.04) * this.tps);
     this.opts = { slots, spread: diff.spread ?? 1, tones: seed || 1, lap, reach: diff.reach ?? 2, rate: diff.catchRate ?? 1, delay };
@@ -436,7 +437,7 @@ export class CatchGame {
   loop(now) {
     const real = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
-    const dt = real * this.fastForward.speed(real, this.endgame());
+    const dt = real * this.pace * this.fastForward.speed(real, this.endgame());
     this.time += dt;
     this.update(dt);
     this.draw(dt);

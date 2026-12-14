@@ -1,5 +1,7 @@
-// Pre-played four-slot Sand routes (116 ticks per lap, 8 ticks to land). Each pair is [palette index, grains]. Keep these
-// with the board artwork: a change to its colors or obstacles needs a new route.
+// Pre-played Sand routes (8 ticks to land). Keep the lap length fixed as slot counts
+// change. Each pair is [palette index, grains]. Recheck routes after changing the boards.
+export const PAIL_LAP_TICKS = 116;
+
 // Each column preserves this order, so a winning sequence is available on every deal.
 export const pailRoutes = {
   flowers: [
@@ -30,7 +32,7 @@ export const pailRoutes = {
   ],
   delaware: [
     [1, 61], [1, 75], [1, 72], [4, 60], [3, 49], [6, 72], [1, 30], [3, 51], [2, 77],
-    [3, 50], [0, 65], [0, 56], [3, 23], [5, 54], [2, 74], [3, 63], [4, 36], [0, 55],
+    [0, 65], [3, 50], [0, 56], [3, 23], [5, 54], [2, 74], [3, 63], [4, 36], [0, 55],
     [2, 37], [0, 63], [1, 51], [4, 32], [0, 70], [2, 47], [4, 65], [5, 22], [0, 49],
     [6, 15], [2, 26], [0, 16], [5, 23], [2, 15], [0, 19], [5, 10], [6, 9], [2, 2],
   ],
@@ -53,7 +55,7 @@ export const pailRoutes = {
   ],
   cabin: [
     [1, 86], [1, 97], [1, 72], [1, 85], [2, 89], [1, 87], [4, 59], [0, 90], [5, 89],
-    [3, 76], [0, 84], [0, 86], [1, 90], [2, 75], [0, 82], [0, 76], [2, 97], [0, 73],
+    [3, 76], [0, 84], [2, 75], [1, 90], [0, 86], [0, 82], [0, 76], [2, 97], [0, 73],
     [4, 80], [0, 84], [0, 69], [3, 80], [0, 96], [0, 69], [2, 102], [1, 30], [0, 53],
     [3, 74], [0, 69],
   ],
