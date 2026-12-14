@@ -19,7 +19,7 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 
 ## Rescue commercials
 
-Completed rewarded views follow the table in order, looping from **Hedgehogs. Not Even Once.** back to **Bark & Barker**. The next video is saved locally. Closing early and watching gallery previews leave the order unchanged.
+Completed rewarded views follow the table in order, looping from **OnlyPaws** back to **Bark & Barker**. The next video is saved locally. Closing early and watching gallery previews leave the order unchanged.
 
 | Spot | Duration | File |
 | --- | --- | --- |
@@ -32,6 +32,9 @@ Completed rewarded views follow the table in order, looping from **Hedgehogs. No
 | Canis X7 | 15 s | [canis-x7.mp4](ads/canis-x7.mp4) |
 | K9 RAGE | 15 s | [k9-rage.mp4](ads/k9-rage.mp4) |
 | Hedgehogs. Not Even Once. | 15 s | [hedgehogs.mp4](ads/hedgehogs.mp4) |
+| Ancestry.dog | 15.46 s | [ancestry.mp4](ads/ancestry.mp4) |
+| BarkAway | 16.21 s | [barkaway.mp4](ads/barkaway.mp4) |
+| OnlyPaws | 18.54 s | [onlypaws.mp4](ads/onlypaws.mp4) |
 
 ### Wire in and test a clip
 

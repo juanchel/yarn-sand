@@ -12,6 +12,9 @@ const spots = [
   { name: 'Canis X7', src: 'ads/canis-x7.mp4', icon: '🚙', color: '#162331', line: 'The all-new Canis X7', pitch: 'Engineered to take you anywhere.', tag: 'Except the vet.' },
   { name: 'K9 RAGE', src: 'ads/k9-rage.mp4', icon: '⚡', color: '#811526', line: 'Unleash your inner wolf!', pitch: '“I can hear colors.” — Bear, actual customer', tag: 'Now in Beef Blast!' },
   { name: 'Hedgehogs. Not Even Once.', src: 'ads/hedgehogs.mp4', icon: '🦔', color: '#244452', line: 'Hedgehogs. Not even once.', pitch: '“I thought biting a hedgehog would make me look cool.” — Bear', tag: 'Hedgehog Awareness Foundation' },
+  { name: 'Ancestry.dog', src: 'ads/ancestry.mp4', icon: '🧬', color: '#103d34', line: 'I always knew I had a little wolf in me.', pitch: 'Pico’s DNA results are in. Exactly 1% wolf.', tag: 'Discover who you really are.' },
+  { name: 'BarkAway', src: 'ads/barkaway.mp4', icon: '🔔', color: '#082c72', line: 'Hey Bear, what’s that sound?', pitch: 'Reclaim your couch at the push of a button!', tag: 'Batteries included. Door not required.' },
+  { name: 'OnlyPaws', src: 'ads/onlypaws.mp4', icon: '💕', color: '#971546', line: 'Pico, 4 • 85 lbs • 6′2″ on hind legs', pitch: '“That’s an older picture.”', tag: 'Now with photo verification.' },
   // Unused concepts stay out of the video rotation and gallery.
   { name: 'Teton Realty', icon: '🏔️', color: '#175145', line: 'Cabin for sale.', pitch: 'Two beds. Four paws. Absolutely no cats.', tag: 'Wyoming • Showings by sniff only' },
   { name: 'Elko After Dark', icon: '🎲', color: '#601634', line: 'Feeling lucky?', pitch: 'Double your treats at the only casino that accepts sticks.', tag: 'Elko, Nevada • No squirrels allowed' },
