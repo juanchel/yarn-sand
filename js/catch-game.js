@@ -10,6 +10,7 @@ import { rgb, shade, clamp, roundRect, vibrate, mulberry32, Canvas, EMPTY, FastF
 import { FONT } from './spool.js';
 import { obstacleSprite, placeObstacles } from './obstacles.js';
 import * as C from './catch-core.js';
+import { sound } from './sound.js';
 
 const TAU = Math.PI * 2;
 const ease = (k) => 1 - Math.pow(1 - k, 3);
@@ -314,6 +315,7 @@ export class CatchGame {
     if (old) this.launch(old);
     this.history.push({ s: C.clone(s), segs: this.segs.map((g) => ({ ...g, at: 0 })), acc: this.acc });
     C.place(s, c);
+    sound('launch');
     vibrate(8);
     const from = this.supplyPos(c, 0);
     this.v(b.id).fly = { x: from.x, y: from.y, t: 0, dur: FLY };
@@ -343,6 +345,7 @@ export class CatchGame {
   // ---- Simulation ----------------------------------------------------------------------
 
   onTx(t) {
+    sound('grain');
     this.spawnGrain(t.x, t.color, t.k, t.id);
     if (t.full) this.leaving.push({ id: t.id, color: t.color, n: this.capOf(t.id), k: t.k, wait: 0 });
   }
@@ -376,6 +379,7 @@ export class CatchGame {
 
   ship(color, n, at, ck) {
     this.fills++;
+    if (this.state === 'play') sound(this.fills > 1 ? 'cascade' : 'clear');
     const rnd = Math.random;
     this.fx.push({
       k: 'done', x: at.x, y: at.y, ck, color, n, t: 0, life: SHIP,
@@ -390,6 +394,7 @@ export class CatchGame {
   win() {
     if (this.state === 'won') return;
     this.state = 'won';
+    sound('win');
     this.winAt = this.time;
     vibrate([20, 40, 20, 40, 60]);
     const cx = this.px + this.P / 2, cy = this.py + this.P / 2;
@@ -418,6 +423,7 @@ export class CatchGame {
 
   lose() {
     this.state = 'lost';
+    sound('lose');
     this.shakeBoard = 0.5;
     vibrate([60, 40, 60]);
     const msg = C.explain(this.s, this.names).replace(/ Undo your last bucket\.$/, '').replace('buckets', 'pails');

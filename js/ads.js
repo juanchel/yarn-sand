@@ -1,3 +1,5 @@
+import { resetSound } from './sound.js';
+
 // Completed rescue ads advance in this order. Keep the text as a fallback for playback errors.
 const spots = [
   { name: 'Bark & Barker', src: 'ads/legal.mp4', icon: '⚖️', color: '#193553', line: 'Injured in a slip and fall?', pitch: 'You may be entitled to financial compensation.', tag: 'Call 1-800-GOOD-BOY' },
@@ -22,6 +24,7 @@ let next = 0;
 try { next = Number(localStorage.getItem(key)) % ads.length || 0; } catch {}
 
 export function watchAd(reward, index = next) {
+  resetSound();
   const spot = ads[index];
   const box = document.createElement('dialog');
   box.className = 'commercial';

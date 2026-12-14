@@ -11,6 +11,7 @@ import { obstacleSprite, placeObstacles } from './obstacles.js';
 import { colorNames } from './catch-core.js';
 import { canvasOf, star, wood } from './catch-game.js';
 import * as S from './sweep-core.js';
+import { sound } from './sound.js';
 
 const TAU = Math.PI * 2;
 const PULL = 34; // how far a swipe must go, in pixels, before letting go sweeps
@@ -287,7 +288,10 @@ export class SweepGame {
       if (c >= 0) { this.brushVis[c].shake = 0.4; vibrate(20); }
       return;
     }
-    if (this.sel !== c) { this.sel = c; this.brushVis[c].pop = 1; if (!quiet) vibrate(6); }
+    if (this.sel !== c) {
+      this.sel = c; this.brushVis[c].pop = 1;
+      if (!quiet) { vibrate(6); sound('tap'); }
+    }
   }
 
   // ---- Moves -----------------------------------------------------------------------------
@@ -295,6 +299,7 @@ export class SweepGame {
   sweep(info, front) {
     this.history.push({ s: S.clone(this.s), shown: this.shown.slice(), iceShown: this.iceShown.slice(), segs: this.segs.map((g) => ({ ...g, at: 0 })), sel: this.sel });
     S.apply(this.s, info.c, info.d);
+    sound('brush');
     vibrate(10);
     const dur = 0.2 + Math.max(0, info.max - front) * 0.022;
     this.anim = { info, f0: Math.max(0, Math.min(front, info.max)), t: -0.09, dur, lift: 0, gone: 0, thud: false };
@@ -353,6 +358,7 @@ export class SweepGame {
     this.anim = null;
     const { cells, c } = A.info, n = cells.length;
     const st0 = S.status(this.s);
+    if (st0 === 'play') sound('clear');
     if (!n) { this.afterSweep(c, st0); return; } // only cracked ice
     // "+N" over the middle of what was swept, and a stream of snow up to the jar
     let sx = 0, sy = 0;
@@ -381,6 +387,7 @@ export class SweepGame {
 
   // Ice cracks: the frost pane shatters into shards and the snow underneath is ready to sweep.
   crackIce(k) {
+    sound('ice');
     this.iceShown[k] = 0;
     this.dirty = true;
     vibrate(8);
@@ -436,6 +443,7 @@ export class SweepGame {
 
   win() {
     this.state = 'won';
+    sound('win');
     this.winAt = this.time;
     vibrate([20, 40, 20, 40, 60]);
     const cx = this.px + this.P / 2, cy = this.py + this.P / 2;
@@ -469,6 +477,7 @@ export class SweepGame {
 
   lose() {
     this.state = 'lost';
+    sound('lose');
     this.shakeBoard = 0.5;
     vibrate([60, 40, 60]);
     const msg = S.explain(this.s, this.names).replace('rollers', 'brushes').replace('No roller you have', 'None of your brushes');

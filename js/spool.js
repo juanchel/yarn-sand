@@ -2,6 +2,7 @@
 // matching stitch. Gameplay rules are in DESIGN.md; this file is rules + all the visuals.
 
 import { EMPTY, mulberry32, rgb, shade, roundRect, Canvas, vibrate, clamp, FastForward } from './util.js';
+import { sound } from './sound.js';
 
 const COLS = 5;
 const TAU = Math.PI * 2;
@@ -473,7 +474,7 @@ export class SpoolGame {
       if (!s?.frozen) continue;
       s.frozen = Math.max(0, s.frozen - n);
       s.chip = 1;
-      if (!s.frozen) { s.thaw = 1; vibrate(10); }
+      if (!s.frozen) { s.thaw = 1; vibrate(10); sound('ice'); }
     }
   }
 
@@ -654,6 +655,7 @@ export class SpoolGame {
     const dur = 0.32;
     group.forEach((s, n) => { s.fly = { ...from[n], t: 0, dur }; });
     this.riders.push({ s: 0, k: 0, wait: dur, spools: group });
+    sound('thread');
     vibrate(8);
     this.melt(group.length);
     return true;
@@ -772,6 +774,7 @@ export class SpoolGame {
       if (knot) this.knots[i] = 0; // the knot comes out; the stitch stays for the next strand
       else this.cells[i] = EMPTY;
       this.remaining--;
+      sound('stitch');
       s.ammo--;
       const at = this.pose(r.s - n * this.gap());
       const tx = this.px + ((i % N) + 0.5) * this.c, ty = this.py + (Math.floor(i / N) + 0.5) * this.c;
@@ -781,6 +784,7 @@ export class SpoolGame {
     // An empty spool leaves the rail, but a linked one waits for its partner: they go together.
     const done = r.spools.filter((s) => s.ammo === 0 && !(s.link && r.spools.includes(s.link) && s.link.ammo > 0));
     if (done.length) {
+      sound('clear');
       for (const s of done) {
         this.spawnDone(this.pose(r.s - r.spools.indexOf(s) * this.gap()), s, this.onTrack() - 1);
         s.link = null;
@@ -813,6 +817,7 @@ export class SpoolGame {
 
   win() {
     this.state = 'won';
+    sound('win');
     vibrate([20, 40, 20, 40, 60]);
     const cx = this.px + this.P / 2, cy = this.py + this.P / 2;
     for (let n = 0; n < 70; n++) {
@@ -848,6 +853,7 @@ export class SpoolGame {
     if (free.length < r.spools.length) {
       this.stranded = r; // kept so a rescue can park it after all
       this.state = 'lost';
+      sound('lose');
       this.shakeBoard = 0.5;
       vibrate([60, 40, 60]);
       setTimeout(() => this.cb.onLose(), 800);

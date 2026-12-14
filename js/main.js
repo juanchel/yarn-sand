@@ -9,6 +9,9 @@ import { CatchGame } from './catch-game.js';
 import { SweepGame } from './sweep-game.js';
 import { Snow, drawCover, clamp, preferences, vibrate } from './util.js';
 import { ads, watchAd, bonus } from './ads.js';
+import { initSound, resetSound, sound } from './sound.js';
+
+initSound();
 
 const app = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -66,6 +69,7 @@ let game = null;
 let snow = null;
 let anim = 0;
 function clear() {
+  resetSound();
   game?.destroy(); game = null;
   snow?.destroy(); snow = null;
   cancelAnimationFrame(anim);
@@ -93,12 +97,13 @@ function showSettings() {
       button.setAttribute('aria-checked', preferences[key]);
       try { localStorage.setItem('cottage.settings', JSON.stringify(preferences)); } catch {}
       if (key === 'snow') snowfall();
+      else if (key === 'sound') resetSound();
       else vibrate(30);
     };
     return button;
   };
   dialog.append(h('div', { class: 'card' }, h('h2', { text: 'Settings' }),
-    toggle('snow', 'Snowfall'), toggle('vibration', 'Vibration'),
+    toggle('sound', 'Sound effects'), toggle('snow', 'Snowfall'), toggle('vibration', 'Vibration'),
     h('button', { class: 'btn', text: 'Done', onclick: () => dialog.close() }),
     h('button', { class: 'link', text: 'Reset progress', onclick: () => {
       if (!confirm('Reset all levels and tutorials?')) return;
@@ -212,6 +217,7 @@ async function startLevel(i) {
   const offer = bonus(L.game, grid);
   let boosted = false;
   run = () => {
+    resetSound();
     game?.destroy();
     stage.querySelector('.overlay')?.remove();
     moves.textContent = '';
@@ -308,8 +314,10 @@ async function showReveal(i) {
   const knit = L.game === 'spool';
   const pix = knit ? knitCanvas(grid, Math.round(size * dpr)) : gridCanvas(grid);
   const t0 = performance.now();
+  let shimmer = false;
   const frame = (t) => {
     const k = clamp((t - t0 - 700) / 1800, 0, 1);
+    if (!shimmer && k > 0) { shimmer = true; sound('reveal'); }
     const e = k * k * (3 - 2 * k);
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = knit;
