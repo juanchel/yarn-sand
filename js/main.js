@@ -112,7 +112,7 @@ function showSettings() {
       if (!confirm('Reset all levels and tutorials?')) return;
       progress.done = {}; progress.lessons = {}; lastLevel = null; save();
       dialog.close();
-      showTitle();
+      if (current.screen === 'map') back();
     } })));
   dialog.onclose = () => dialog.remove();
   app.append(dialog);
@@ -125,7 +125,7 @@ function showTitle() {
   const scr = h('div', { class: 'screen title' },
     h('h1', {}, h('img', { class: 'logo', src: 'art/cottage/logo.webp', alt: GAME_TITLE })),
     settingsButton(),
-    h('button', { class: 'btn big play', text: 'Play', onclick: showMap }));
+    h('button', { class: 'btn big play', text: 'Play', onclick: () => navigate('map') }));
   app.append(scr);
   syncMusic();
   snowfall();
@@ -155,7 +155,7 @@ function showMap() {
     const status = done ? 'Done' : open ? 'Play' : 'Locked';
     list.append(h('button', {
       class: `node${done ? ' done' : ''}${open ? '' : ' locked'}`,
-      onclick: () => open && startLevel(i),
+      onclick: () => open && navigate('level', i),
     },
     thumb,
     h('div', { class: 'node-text' },
@@ -166,12 +166,12 @@ function showMap() {
   });
   app.append(h('div', { class: 'screen levels' },
     h('header', { class: 'bar' },
-      h('button', { class: 'icon', text: '←', 'aria-label': 'Back', onclick: showTitle }),
+      h('button', { class: 'icon', text: '←', 'aria-label': 'Back', onclick: back }),
       h('div', { class: 'bar-title', text: 'Levels' }),
       h('span', { class: 'tally', text: `★ ${LEVELS.filter((_, i) => isDone(i)).length} / ${LEVELS.length}` }),
       settingsButton()),
     h('div', { class: 'scroll' }, list,
-      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn gallery-btn', text: '▶ Ad gallery', onclick: showGallery }) : null)));
+      (unlockAll || isDone(LEVELS.length - 1)) ? h('button', { class: 'btn gallery-btn', text: '▶ Ad gallery', onclick: () => navigate('gallery') }) : null)));
   snowfall();
   const focus = lastLevel ?? (unlockAll ? 0 : LEVELS.findIndex((_, i) => !isDone(i)));
   if (focus > 1) list.querySelectorAll('.node')[focus].scrollIntoView({ block: 'center' });
@@ -211,7 +211,7 @@ async function startLevel(i) {
   let run = () => {};
   const scr = h('div', { class: 'screen' },
     h('header', { class: 'bar' },
-      h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
+      h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: back }),
       h('div', { class: 'bar-title' }, h('div', { text: `${i + 1}. ${L.title || 'Level ' + (i + 1)}` }), moves),
       L.game === 'sand' ? h('button', { class: 'icon', text: '💡', 'aria-label': 'Hint', onclick: () => game?.hint() }) : null,
       L.game === 'sand' || L.game === 'catch' || L.game === 'sweep' ? h('button', { class: 'icon', html: ARROW(true), 'aria-label': 'Undo', onclick: () => { stage.querySelector('.overlay')?.remove(); game?.undo(); } }) : null,
@@ -233,7 +233,7 @@ async function startLevel(i) {
     moves.textContent = label;
     const settings = boosted && !offer.revive ? offer.settings : L.difficulty || {};
     const attempt = new Game(stage, grid, settings, {
-      onWin: () => { if (game === attempt) { progress.done[i] = true; save(); showReveal(i); } },
+      onWin: () => { if (game === attempt) { progress.done[i] = true; save(); navigate('reveal', i, true); } },
       onLose: (why) => {
         if (game !== attempt) return;
         // a rescue carries on from here; any other bonus restarts the level with it
@@ -287,7 +287,7 @@ function showGallery() {
   clear();
   app.append(h('div', { class: 'screen' },
     h('header', { class: 'bar' },
-      h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: showMap }),
+      h('button', { class: 'icon', text: '←', 'aria-label': 'Level map', onclick: back }),
       h('div', { class: 'bar-title', text: 'Ad gallery' })),
     h('div', { class: 'scroll' }, h('div', { class: 'map' },
       ads.map((ad, i) => h('button', { class: 'node spot', text: ad.name, onclick: () => watchAd(null, i) }))))));
@@ -295,9 +295,11 @@ function showGallery() {
 
 async function showReveal(i) {
   clear();
+  const route = current;
   const L = LEVELS[i];
   const last = i === LEVELS.length - 1;
   const { src, grid } = await prepare(i);
+  if (route !== current) return;
   const size = Math.min(window.innerWidth - 48, 360, window.innerHeight * 0.5);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cv = h('canvas', { class: 'reveal-cv' });
@@ -308,9 +310,9 @@ async function showReveal(i) {
     h('button', {
       class: 'btn big',
       text: last ? 'One more thing…' : 'Next',
-      onclick: () => (last ? showFinale() : startLevel(i + 1)),
+      onclick: () => (last ? navigate('finale', i, true) : navigate('level', i + 1, true)),
     }),
-    h('button', { class: 'link', text: 'Level map', onclick: showMap }));
+    h('button', { class: 'link', text: 'Level map', onclick: back }));
   const scr = h('div', { class: 'screen reveal' },
     h('div', { class: 'reveal-inner' },
       h('h2', { text: L.title || 'Level complete!' }), cv, card));
@@ -346,10 +348,63 @@ function showFinale() {
     h('div', { class: 'finale-inner' },
       h('h1', { text: FINALE.title }),
       h('p', { class: 'note', text: FINALE.message }),
-      h('button', { class: 'btn', text: 'Back to the map', onclick: showMap })));
+      h('button', { class: 'btn', text: 'Back to the map', onclick: back })));
   app.append(scr);
   snowfall();
 }
 
-if (prototypes) showMap();
-else showTitle();
+// Keep one entry per menu depth. Reveals and subsequent levels replace
+// the gameplay entry so Back always returns to the map.
+let current;
+function render(route) {
+  current = route;
+  switch (route.screen) {
+    case 'title': return showTitle();
+    case 'map': return showMap();
+    case 'gallery': return showGallery();
+    case 'level': return startLevel(route.i);
+    case 'reveal': return showReveal(route.i);
+    case 'finale': return showFinale();
+  }
+}
+
+function navigate(screen, i, replace = false) {
+  const route = { screen, i };
+  if (replace) history.replaceState(route, '');
+  else history.pushState(route, '');
+  render(route);
+}
+
+let leaving = false;
+function back() {
+  if (leaving) return;
+  leaving = true;
+  history.back();
+}
+
+window.addEventListener('popstate', ({ state }) => {
+  // Returning from a popup dismissal must preserve the live game.
+  if (state?.screen === current.screen && state.i === current.i) return;
+  // Android normally cancels native dialogs first. Handle browsers that
+  // traverse history instead, plus the custom tutorial and loss cards.
+  const dialog = document.querySelector('dialog[open]');
+  const lesson = app.querySelector('.lesson button');
+  const loss = app.querySelector('.overlay');
+  if (!leaving && current.screen !== 'title' && (dialog || lesson || loss)) {
+    if (current.screen === 'map' && state.screen !== 'title') history.back();
+    else history.forward();
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+    } else if (lesson) lesson.click();
+    else loss.remove();
+    return;
+  }
+  leaving = false;
+  render(state);
+});
+
+if (history.state?.screen) render(history.state);
+else {
+  navigate('title', undefined, true);
+  if (prototypes) navigate('map');
+}
