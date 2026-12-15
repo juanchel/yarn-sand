@@ -20,7 +20,9 @@ export function placeObstacles(grid, level) {
       }
     }
   }
-  return { ...grid, cells, ice };
+  const ledges = (level.rocks ?? []).filter(run => run[3] != null)
+    .map(([x, y, length, color]) => ({ x, y, length, color }));
+  return { ...grid, cells, ice, ledges };
 }
 
 // Draw once at the board's backing resolution. The broad facets also read

@@ -462,6 +462,10 @@ export class CatchGame {
       // Advancing the idle belt would change the drop point and the next cascade.
       this.acc -= 1;
       const r = C.tick(this.s, (t) => this.onTx(t));
+      if (r.broken) {
+        sound('rock');
+        for (const ledge of r.broken) this.fx.push({ k: 'rock', ledge, t: 0, life: 0.7 });
+      }
       if (r.moved || r.got) this.dirty = true;
       if (this.pauseWhenQuiet && C.quiet(this.s)) this.acc = 0;
     }
@@ -474,6 +478,50 @@ export class CatchGame {
   }
 
   // ---- Drawing -------------------------------------------------------------------------
+
+  drawLedge({ x, y, length, color }) {
+    const { ctx } = this.cv, u = this.cell;
+    const w = length * u, r = Math.max(10, u * 1.4);
+    ctx.save();
+    ctx.translate(this.px + x * u, this.py + (y + 0.5) * u);
+    ctx.strokeStyle = '#352637';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0, -u / 2, w, u);
+    ctx.fillStyle = rgb(this.pal[color]);
+    ctx.fillRect(0, -u / 2, w, 2);
+    // A pale rim keeps even the darkest gem legible against the stone.
+    ctx.translate(w / 2, 0);
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6; ctx.stroke();
+    ctx.strokeStyle = '#fff1ce'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#ffffff99';
+    ctx.beginPath();
+    ctx.moveTo(-r * .75, 0); ctx.lineTo(0, -r * .75); ctx.lineTo(0, -r * .35);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawRubble({ x, y, length, color }, q) {
+    const { ctx } = this.cv, u = this.cell;
+    ctx.save();
+    ctx.globalAlpha = 1 - q * q;
+    for (let i = 0; i < length; i++) {
+      const dx = (i + .5 - length / 2) * .55 * q;
+      const dy = 9 * q * q - (3 + i * 7 % 6) * q;
+      ctx.save();
+      ctx.translate(this.px + (x + i + .5 + dx) * u, this.py + (y + .5 + dy) * u);
+      ctx.rotate(q * (i % 2 ? 5 : -5));
+      ctx.drawImage(this.rockSprite, -.45 * u, -.45 * u, .9 * u, .9 * u);
+      ctx.fillStyle = rgb(this.pal[color]);
+      ctx.fillRect(0, -u * q, u * .45, u * .45);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
 
   draw(dt) {
     const { ctx, W, H } = this.cv;
@@ -495,6 +543,10 @@ export class CatchGame {
     if (this.dirty) this.drawSandLayer();
     ctx.drawImage(this.sky, px, py, P, P);
     ctx.drawImage(this.layer, px, py, P, P);
+    for (const ledge of this.s.ledges) {
+      if (this.s.a[ledge.y * this.N + ledge.x] === C.ROCK) this.drawLedge(ledge);
+    }
+    for (const f of this.fx) if (f.k === 'rock') this.drawRubble(f.ledge, f.t / f.life);
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.fillRect(px, py, P, 3);
     ctx.fillRect(px, py, 3, P);

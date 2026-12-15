@@ -12,7 +12,7 @@ import { pailRoutes, PAIL_LAP_TICKS } from './pail-routes.js';
 //                          offered early, i.e. harder; default 6), maxCap (biggest pail), spread,
 //                          lapTime (seconds per belt lap, 5.5), sandSpeed (sand steps per second, 21),
 //                          reach (columns either side of a pail it catches from, 2),
-//                          rocks (little ledges of rock in the picture), wet (damp patches that stick
+//                          rocks (ledges with an optional fourth value for the pail color that breaks them), wet (damp patches that stick
 //                          together and drop as one clump)
 // Color Sweep difficulty:  slack (spare brushes on top of the tightest route found, default 0),
 //                          tries (how hard the deal maker looks for a short route, 300).
@@ -153,8 +153,8 @@ export const LEVELS = [
   sand(10, 'A Bad Day', 'scream', {
     seed: 87111,
     photo: 'art/Bear-and-Pico/the-scream.webp',
-    rocks: [[4, 23, 2], [3, 29, 2], [33, 37, 2]],
-    lesson: ['Rock ledges', 'Watch the sand slide around the little stone ledges along the bridge. Follow the colors that reach the bottom.'],
+    rocks: [[13, 35, 15, 2]],
+    lesson: ['Rock ledges', 'Send the dark pail first to clear sand under the ledge. Then fill a brown pail to match the gem and break the rock.'],
     note: 'Bear and Pico in The Scream by Edvard Munch.',
   }),
   sweep(11, 'Something Shiny', 'pearl', 5, {
@@ -164,7 +164,7 @@ export const LEVELS = [
   }),
   sand(12, 'Surf’s Up', 'wave', {
     photo: 'art/Bear-and-Pico/the-great-wave.webp',
-    rocks: [[16, 27, 2], [24, 27, 2], [32, 27, 2]],
+    rocks: [[3, 34, 14, 2], [22, 30, 15, 3]],
     note: 'Bear and Pico in The Great Wave off Kanagawa by Hokusai.',
   }),
   sweep(13, 'Deep Thoughts', 'thinker', 2, {
@@ -178,7 +178,7 @@ export const LEVELS = [
   }),
   sand(15, 'Row, Row, Row', 'delaware', {
     photo: 'art/Bear-and-Pico/crossing-the-delaware.webp',
-    rocks: [[9, 31, 2], [18, 31, 2], [27, 31, 2]],
+    rocks: [[3, 34, 14, 4], [21, 31, 16, 3]],
     note: 'Bear and Pico in Washington Crossing the Delaware by Emanuel Leutze.',
   }),
   yarn(16, 'Reaching Out', 'biscuit', { slots: 4, shuffle: 16, spoolSize: [36, 100], links: 2, hidden: 3 }, {
@@ -232,7 +232,7 @@ export const LEVELS = [
   }),
   sand(24, 'Dinner in Elko', 'elko', {
     photo: 'art/Bear-and-Pico/dinner-in-elko.webp',
-    rocks: [[6, 16, 2], [13, 16, 2], [20, 16, 2], [27, 16, 2]],
+    rocks: [[2, 30, 10, 2], [13, 27, 10, 6], [24, 30, 10, 3]],
     note: 'Bear and Pico stop for Basque food in Nevada.',
   }),
   yarn(25, 'Five-Star Stay', 'overnight', { slots: 3, shuffle: 8, frozen: 3 }, {
@@ -248,7 +248,7 @@ export const LEVELS = [
   sand(27, 'Finally Here', 'cabin', {
     seed: 221837,
     photo: 'art/Bear-and-Pico/finally-here.webp',
-    rocks: [[10, 15, 2], [14, 22], [19, 22], [33, 26]],
+    rocks: [[2, 35, 14, 4], [17, 39, 14, 5], [32, 33, 14, 2]],
     wet: [[5, 27, 4], [5, 28, 4], [20, 27, 4], [20, 28, 4]],
     note: 'At the cabin at last.',
   }),

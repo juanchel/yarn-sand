@@ -7,7 +7,7 @@
 // above it. Removing grains lets the rest fall, which can bring new colours down to other
 // waiting pails: a cascade.
 //
-// Rocks (ROCK) sit in the picture, never fall and never drain; sand rests on them.
+// Rocks (ROCK) sit in the picture, support sand until a pail matching their gem fills.
 //
 // Time runs in ticks. Each tick: every pail catches at most one grain per column in reach,
 // then the sand takes one gravity step, then the belt moves on.
@@ -39,6 +39,7 @@ export function create(grid, deal, { slots = 4, spread = 1, tones = 0, lap = 180
   }
   return {
     N, w: { ...makeWorld(N, 1, 1, spread), wet: grid.cells.some((c) => c !== EMPTY && c !== ROCK && c & WET) }, a, it: 0, t: 0, lap, reach, rate, delay, moving: false, r: 0x5eed,
+    ledges: grid.ledges ?? [], // immutable descriptors, active while their first cell is ROCK
     slots: new Array(slots).fill(null),
     supply: deal ? deal.columns.map((col) => col.map((b) => ({ ...b }))) : [],
     seq: 0, taps: 0, total, delivered: new Array(colors).fill(0),
@@ -91,7 +92,7 @@ function rand(s) {
 
 /**
  * One tick. onTx({ x, color, id, k, full }) is called for every grain caught.
- * Returns { got, moved, filled: [pail] }.
+ * Returns { got, moved, filled: [pail], broken?: [ledge] }.
  */
 export function tick(s, onTx) {
   const { N, reach } = s, row = (N - 1) * N, filled = [];
@@ -117,11 +118,20 @@ export function tick(s, onTx) {
       if (full) { filled.push(b); s.slots[k] = null; break; }
     }
   }
+  let broken;
+  if (filled.length) {
+    for (const ledge of s.ledges) {
+      const start = ledge.y * N + ledge.x;
+      if (s.a[start] !== ROCK || !filled.some(b => b.color === ledge.color)) continue;
+      s.a.fill(EMPTY, start, start + ledge.length);
+      (broken ??= []).push(ledge);
+    }
+  }
   const pulled = s.magnet ? pull(s) : 0;
   const moved = gravity(s.w, s.a, s.it++) || pulled > 0;
   s.t = (s.t + 1) % s.lap;
   s.moving = moved || got > 0;
-  return { got, moved, filled };
+  return { got, moved, filled, broken };
 }
 
 // ---- Magnet pails (the rescue) ---------------------------------------------------------

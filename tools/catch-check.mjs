@@ -101,7 +101,34 @@ for (const [name, make] of Object.entries(BUILT)) {
   ok(c.filled.length === 3, 'pulling the pillar should finish blue, red and sky');
 }
 
-// Rocks: the deal still wins and the rocks stay put.
+// A gem ledge holds sand until the matching pail fills.
+{
+  const C = await import('../js/catch-core.js');
+  const { placeObstacles } = await import('../js/obstacles.js');
+  const grid = placeObstacles({
+    size: 3, palette: [0, 1],
+    cells: Uint8Array.of(1, 1, 1, 0, 0, 0, 0, 1, 1),
+  }, { rocks: [[0, 1, 3, 1]] });
+  const s = create(grid, { columns: [[
+    { id: 0, color: 0, need: 1 }, { id: 1, color: 1, need: 2 }, { id: 2, color: 1, need: 3 },
+  ]] }, { reach: 3 });
+  play(s, 0);
+  ok(s.a[4] === C.ROCK, 'another color cannot break a ledge');
+  const before = clone(s);
+  C.place(s, 0);
+  C.tick(s);
+  ok(s.a[4] === C.ROCK, 'a partial pail leaves the ledge intact');
+  const hit = C.tick(s);
+  ok(hit.broken?.length === 1 && s.a[4] === 1, 'a full match releases the sand immediately');
+  ok(before.a[4] === C.ROCK, 'undo snapshot retains the ledge');
+  C.settle(s);
+  play(before, 0);
+  ok(before.a.join() === s.a.join(), 'replay after undo agrees');
+  play(s, 0);
+  ok(status(s) === 'won' && !audit(s).length, 'released grains all accounted for');
+}
+
+// Unmarked prototype rocks stay put.
 {
   const C = await import('../js/catch-core.js');
   for (let seed = 1; seed <= 3; seed++) {

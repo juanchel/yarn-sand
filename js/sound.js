@@ -138,6 +138,11 @@ export function sound(kind) {
     case 'thread': thread(t); break;
     case 'grain': grain(t); break;
     case 'brush': rustle(t, 1850, .37, .43); break;
+    case 'rock':
+      tone(t, 185, .24, .14, 65);
+      rustle(t, 950, .4, .22);
+      rustle(t + .08, 1700, .23, .16);
+      break;
     case 'ice':
       rustle(t, 4900, .21, .09);
       bell(t, 1480, .065, .23);
