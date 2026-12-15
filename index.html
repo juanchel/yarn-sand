@@ -21,6 +21,20 @@
 </head>
 <body>
   <div id="app"></div>
-  <script type="module" src="js/main.js"></script>
+  <template id="install-page">
+    <main class="screen install">
+      <h1><img class="logo" src="art/cottage/logo.webp" alt="Puzzle Cottage"></h1>
+      <section class="install-panel">
+        <h2>Cozy puzzles. Colorful challenges.</h2>
+        <p>Enjoy three relaxing puzzle games in one cozy little cottage. Install Puzzle Cottage to start playing.</p>
+        <button class="btn play" type="button" aria-expanded="false" aria-controls="install-steps">Install &amp; Play</button>
+        <div id="install-steps" hidden>
+          <ol></ol>
+        </div>
+        <p class="install-hint" role="status"></p>
+      </section>
+    </main>
+  </template>
+  <script type="module" src="js/launch.js"></script>
 </body>
 </html>

@@ -4,6 +4,8 @@ A Christmas gift in 35 small phone puzzles. Bear and Pico play the leads, includ
 
 ## Start here on the ComfyUI computer
 
+The public campaign opens only in the installed app. Browser visits show installation help. Localhost bypasses that screen for playtesting. Use [the installation preview](http://localhost:8123/?install) to check it locally.
+
 1. Pull the latest `main`. Run `node dev-server.mjs` from the repository root on a trusted network. No build or package install is needed for the game.
 2. Open [the unlocked level map](http://localhost:8123/?all) and select **Ad gallery**. The normal [game](http://localhost:8123/) unlocks the gallery after the last level. Use a separate browser profile for test progress.
 3. Compare the [puzzle sheet](art/campaign-preview.png) with the [paintings](art/reveals-preview.webp) in level order. The [artwork folder](art/Bear-and-Pico/) contains the full-size illustrations and reference paintings.

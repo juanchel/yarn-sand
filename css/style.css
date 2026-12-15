@@ -131,6 +131,35 @@ button:focus-visible { outline: 3px solid #ffe387; outline-offset: 3px; }
   background: #ffffffac; border-radius: 100%; transform: rotate(-7deg);
 }
 .btn.play:not(:active) { animation: gleam 3s ease-in-out infinite; }
+
+.install {
+  background: #06296b url("../art/cottage/home.webp") center / 100% 100% no-repeat;
+  overflow-y: auto; align-items: center; text-align: center;
+  padding: max(3dvh, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+}
+.install h1 { width: min(75%, 30dvh); flex: none; margin-bottom: 12dvh; }
+.install-panel {
+  position: relative; margin-top: auto; width: 100%; max-width: 440px;
+  padding: 20px 16px 16px; border-radius: 26px; border: 2px solid #b7f7ff;
+  background: linear-gradient(#115a97f7, #082457fa); box-shadow: 0 5px 15px #001e4d77;
+  line-height: 1.4; text-wrap: pretty;
+}
+.install h2 { font-size: clamp(20px, 5vw, 25px); line-height: 1.1; text-wrap: balance; }
+.install p { margin-top: 10px; color: var(--cream-dim); }
+.install .play { position: relative; width: min(100%, 270px); height: 54px; margin: 18px auto 24px; font-size: 23px; }
+.install .btn.play[aria-expanded="true"] {
+  margin: 4px auto; height: 44px; font-size: 16px; text-decoration: underline;
+  background: none; border: none; box-shadow: none; text-shadow: none; animation: none;
+}
+.install .play[aria-expanded="true"]::before, .install .play[aria-expanded="true"]::after { content: none; }
+.install [hidden] { display: none; }
+.install ol { text-align: left; padding-left: 24px; }
+.install li { padding: 3px 0 3px 4px; }
+.install li::marker { font-weight: 700; color: #ffe387; }
+.install .install-hint { font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .install, .install .logo, .install .btn.play:not(:active) { animation: none; }
+}
 .title::before, .title::after {
   content: ""; position: absolute; pointer-events: none; inset: 0;
   background: radial-gradient(circle at 92% 48%, #ffdd6c99, transparent 7%),
