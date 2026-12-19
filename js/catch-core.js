@@ -138,10 +138,18 @@ export function tick(s, onTx) {
 // s.magnet lists the ids of magnet pails. A magnet pail on the belt pulls grains of its colour
 // down through the sand in the columns it reaches: each tick, in each such column, the lowest grain of its colour that
 // rests on a grain of another colour swaps places with it. Grains are never added or lost.
-// Rocks and wet clumps hold still.
+// The beam passes through rock ledges. Wet clumps still block it.
 
 const dry = (v) => v !== EMPTY && v !== ROCK && !(v & WET);
-const sinks = (s, k, c) => dry(s.a[k]) && (s.a[k] & 15) === c && dry(s.a[k + s.N]) && (s.a[k + s.N] & 15) !== c;
+function pullTarget({ a, N }, i, color) {
+  if (!dry(a[i]) || (a[i] & 15) !== color) return -1;
+  let j = i + N;
+  while (a[j] === ROCK) j += N;
+  if (j >= a.length) return -1;
+  // Gravity handles adjacent gaps, but cannot cross a ledge.
+  if (a[j] === EMPTY) return j > i + N ? j : -1;
+  return dry(a[j]) && (a[j] & 15) !== color ? j : -1;
+}
 
 function pull(s) {
   const { N, reach } = s;
@@ -155,8 +163,9 @@ function pull(s) {
       if (done.has(x)) continue;
       for (let y = N - 2; y >= 0; y--) {
         const i = y * N + x;
-        if (!sinks(s, i, b.color)) continue;
-        const t = s.a[i]; s.a[i] = s.a[i + N]; s.a[i + N] = t;
+        const j = pullTarget(s, i, b.color);
+        if (j < 0) continue;
+        const t = s.a[i]; s.a[i] = s.a[j]; s.a[j] = t;
         done.add(x); n++;
         break;
       }
@@ -167,7 +176,7 @@ function pull(s) {
 
 /** True if some grain of colour c could still be pulled down somewhere in the picture. */
 export function canPull(s, c) {
-  for (let i = 0; i < (s.N - 1) * s.N; i++) if (sinks(s, i, c)) return true;
+  for (let i = 0; i < (s.N - 1) * s.N; i++) if (pullTarget(s, i, c) >= 0) return true;
   return false;
 }
 

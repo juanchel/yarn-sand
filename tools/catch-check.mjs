@@ -1,11 +1,26 @@
 // Checks Sand Catch rules and deals on the hand-built pictures.  Run: node tools/catch-check.mjs
 import {
+  ROCK, settle,
   BUILT, EMPTY, create, clone, play, status, audit, legalMoves, remaining, makeDeal, runAgent, agents, explain, colorNames,
 } from '../js/catch-core.js';
 
 let fails = 0;
 const ok = (cond, msg) => { if (!cond) { fails++; console.log('  FAIL', msg); } };
 const t0 = Date.now();
+
+// A full belt can revive even when the only matching grain sits on a ledge.
+for (const below of [EMPTY, 1]) {
+  const cells = Uint8Array.of(EMPTY, 0, EMPTY, ROCK, ROCK, ROCK, 1, below, 1);
+  const grid = { size: 3, cells, palette: [[0, 0, 0], [255, 255, 255]] };
+  const deal = { columns: [[{ id: 0, color: 0, need: 1 }, { id: 1, color: 1, need: below === EMPTY ? 2 : 3 }]] };
+  const s = create(grid, deal, { slots: 1, reach: 3 });
+  play(s, 0);
+  ok(status(s) === 'lost', 'ordinary pail blocked by ledge');
+  s.magnet = [0];
+  ok(status(s) === 'play', 'magnet rescue sees through ledge');
+  ok(settle(s).got === 1 && !s.slots[0], 'magnet fills across ledge');
+  ok(s.a.slice(3, 6).every(v => v === ROCK) && !audit(s).length, 'ledge and grain counts preserved');
+}
 
 // A passing pail should catch only the bottom zero when the middle one can fall.
 // Without that one, a corner zero should still slide into the gap.
